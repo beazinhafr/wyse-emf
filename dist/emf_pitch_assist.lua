@@ -6,7 +6,8 @@
 -- Heartbeat along a sine-bent path that ends on the chosen goal.
 --
 -- Load (executor): loadstring(readfile("emf_pitch_assist.lua"), "=emf_pitch_assist")()
--- Hotkeys: F5 aim on/off, F6 corner, F7 power, F8 curve, F9 curve side, F10 goal.
+-- Hotkeys: F5 aim on/off, F6 corner (side X), F7 power, F8 curve, F9 curve side,
+-- F10 goal, F11 arc (mid-flight lift).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -19,8 +20,9 @@ local CONFIG = {
     silentAim = true,     -- redirect every qualifying shot into the selected goal
     onlyShootTool = true, -- only when the equipped tool is "Shoot" (Shoot/Volley/Header/...)
     goal = "auto",        -- "auto" | "away" | "home"  (away = mouth at +Z, home = mouth at -Z)
-    corner = "auto",      -- "auto" | "low" | "high" | "center"
-    aimY = 2.2,           -- target height in the goal plane
+    corner = "auto",      -- "auto" | "x13.8" | "x34.0" | "center" (goal side on X)
+    aimY = 5.0,           -- ball-centre height in the goal plane (2.2 = grounder, 9-11 = high)
+    arc = 0,              -- extra height at mid-flight (studs): rises then dips onto target
     power = 1.0,          -- multiplies the base cruise speed (120 studs/s)
     maxSpeed = 200,       -- cruise speed ceiling (studs/s)
     curve = 0,            -- max lateral offset at mid-flight (studs)
@@ -70,9 +72,9 @@ end
 
 local function pickCornerX(goal, ballPos)
     local mode = CONFIG.corner
-    if mode == "low" then
+    if mode == "x13.8" or mode == "low" then
         return CORNER_LOW
-    elseif mode == "high" then
+    elseif mode == "x34.0" or mode == "high" then
         return CORNER_HIGH
     elseif mode == "center" then
         return CENTER_X
@@ -127,6 +129,9 @@ local function pathPoint(g, s)
     local pt = g.start:Lerp(g.target, s)
     if g.bend ~= 0 then
         pt = pt + g.right * (g.bend * math.sin(math.pi * s))
+    end
+    if g.arc ~= 0 then
+        pt = pt + Vector3.new(0, g.arc * math.sin(math.pi * s), 0)
     end
     return pt
 end
@@ -215,6 +220,7 @@ local function startGuide(ball, bodyVelocity, goal, cornerX)
     local axis = Vector3.new(delta.X / D, 0, delta.Z / D)
     local right = Vector3.new(-axis.Z, 0, axis.X)
     local bend = signedBend()
+    local arc = CONFIG.arc or 0
     local cruise = cruiseSpeed(D)
 
     -- Drop React's 0.3 s BodyVelocity and the game's curve BodyForce.
@@ -247,6 +253,7 @@ local function startGuide(ball, bodyVelocity, goal, cornerX)
         right = right,
         D = D,
         bend = bend,
+        arc = arc,
         speed = cruise,
         mover = mover,
         started = os.clock(),
@@ -342,13 +349,15 @@ function _G.EMFPitchAssist.preview(fromPos)
     local axis = Vector3.new(delta.X / D, 0, delta.Z / D)
     local right = Vector3.new(-axis.Z, 0, axis.X)
     local bend = signedBend()
-    local g = { start = fromPos, target = target, right = right, bend = bend }
+    local arc = CONFIG.arc or 0
+    local g = { start = fromPos, target = target, right = right, bend = bend, arc = arc }
     return {
         goal = goal.label,
         cornerX = cornerX,
         target = target,
         speed = cruiseSpeed(D),
         bend = bend,
+        arc = arc,
         D = D,
         axis = axis,
         right = right,
@@ -430,8 +439,9 @@ _G.EMFPitchAssist.stop = stop
 -- Hotkeys
 local POWER_STEPS = { 1.0, 1.25, 1.5, 1.75, 2.0 }
 local CURVE_STEPS = { 0, 5, 10, 15, 20 }
-local CORNER_STEPS = { "auto", "low", "high", "center" }
+local CORNER_STEPS = { "auto", "x13.8", "x34.0", "center" }
 local GOAL_STEPS = { "auto", "away", "home" }
+local ARC_STEPS = { 0, 2, 4, 6, 8 }
 local function nextIn(list, cur)
     for i, v in ipairs(list) do
         if v == cur then
@@ -467,7 +477,10 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
     elseif code == Enum.KeyCode.F10 then
         CONFIG.goal = nextIn(GOAL_STEPS, CONFIG.goal)
         log("goal = " .. CONFIG.goal)
+    elseif code == Enum.KeyCode.F11 then
+        CONFIG.arc = nextIn(ARC_STEPS, CONFIG.arc)
+        log("arc = " .. tostring(CONFIG.arc))
     end
 end)
 
-log("loaded guided (F5 aim, F6 corner, F7 power, F8 curve, F9 curve side, F10 goal)")
+log("loaded guided (F5 aim, F6 corner, F7 power, F8 curve, F9 curve side, F10 goal, F11 arc)")

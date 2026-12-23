@@ -3871,8 +3871,9 @@ local EMFModule = (function()
         Enabled = true,
         OnlyShoot = true,
         Goal = "Auto", -- "Auto" | "Away (+Z)" | "Home (-Z)"
-        Corner = "Auto", -- "Auto" | "Baixo" | "Alto" | "Centro"
-        AimY = 2.2, -- altura do alvo no plano do gol
+        Corner = "Auto", -- "Auto" | "Poste 13.8" | "Poste 34.0" | "Centro" (lado X do gol)
+        AimY = 5.0, -- altura do centro da bola no plano do gol (2.2 = rasteiro, 9-11 = alto)
+        Arc = 0, -- altura extra no meio do voo (studs): sobe e desce ate o alvo
         Power = 1.0, -- multiplica a velocidade de cruzeiro base (120 studs/s)
         MaxSpeed = 200, -- teto de velocidade (studs/s)
         Curve = 0, -- desvio lateral maximo no meio do voo (studs)
@@ -3925,9 +3926,9 @@ local EMFModule = (function()
 
     local function pickCornerX(goal, ballPos)
         local mode = emfConfig.Corner
-        if mode == "Baixo" then
+        if mode == "Poste 13.8" or mode == "Baixo" then
             return CORNER_LOWX
-        elseif mode == "Alto" then
+        elseif mode == "Poste 34.0" or mode == "Alto" then
             return CORNER_HIGHX
         elseif mode == "Centro" then
             return CORNER_MIDX
@@ -3982,6 +3983,9 @@ local EMFModule = (function()
         local pt = g.start:Lerp(g.target, s)
         if g.bend ~= 0 then
             pt = pt + g.right * (g.bend * math.sin(math.pi * s))
+        end
+        if g.arc ~= 0 then
+            pt = pt + Vector3.new(0, g.arc * math.sin(math.pi * s), 0)
         end
         return pt
     end
@@ -4073,6 +4077,7 @@ local EMFModule = (function()
         local axis = Vector3.new(delta.X / D, 0, delta.Z / D)
         local right = Vector3.new(-axis.Z, 0, axis.X)
         local bend = signedBend()
+        local arc = emfConfig.Arc or 0
         local cruise = cruiseSpeed(D)
 
         -- remove a BodyVelocity do React (Debris 0.3) e a BodyForce de curva do jogo
@@ -4105,6 +4110,7 @@ local EMFModule = (function()
             right = right,
             D = D,
             bend = bend,
+            arc = arc,
             speed = cruise,
             mover = mover,
             started = os.clock(),
@@ -4309,20 +4315,22 @@ local EMFModule = (function()
         end,
     })
     aimGroup:AddDropdown("EMFCornerDropdown", {
-        Values = { "Auto", "Baixo", "Alto", "Centro" },
+        Values = { "Auto", "Poste 13.8", "Poste 34.0", "Centro" },
         Default = "Auto",
-        Text = "Canto do gol",
+        Text = "Canto do gol (lado X)",
+        Tooltip = "Lado do gol em X (postes em 10.8 e 37.0); nao muda a altura",
         Callback = function(v)
             emfConfig.Corner = v
             do return end
         end,
     })
     aimGroup:AddSlider("EMFAimYSlider", {
-        Text = "Altura no gol (Y)",
-        Default = 2.2,
+        Text = "Altura no gol (2=rasteiro, 11=alto)",
+        Default = 5.0,
         Min = 1.5,
         Max = 11,
         Rounding = 1,
+        Tooltip = "Altura do centro da bola no plano do gol; 2.2 = rasteiro, 9-11 = alto",
         Callback = function(v)
             emfConfig.AimY = v
             do return end
@@ -4365,6 +4373,18 @@ local EMFModule = (function()
             do return end
         end,
     })
+    shotGroup:AddSlider("EMFArcSlider", {
+        Text = "Arco (sobe e desce no meio)",
+        Default = 0,
+        Min = 0,
+        Max = 8,
+        Rounding = 1,
+        Tooltip = "Altura extra no meio do voo (0 = reta inclinada ate o alvo)",
+        Callback = function(v)
+            emfConfig.Arc = v
+            do return end
+        end,
+    })
     shotGroup:AddToggle("EMFCurveRightToggle", {
         Text = "Curva para a direita",
         Default = true,
@@ -4394,11 +4414,13 @@ local EMFModule = (function()
         local axis = Vector3.new(delta.X / D, 0, delta.Z / D)
         local right = Vector3.new(-axis.Z, 0, axis.X)
         local bend = signedBend()
+        local arc = emfConfig.Arc or 0
         local g = {
             start = fromPos,
             target = target,
             right = right,
             bend = bend,
+            arc = arc,
         }
         return {
             goal = goal.label,
@@ -4406,6 +4428,7 @@ local EMFModule = (function()
             target = target,
             speed = cruiseSpeed(D),
             bend = bend,
+            arc = arc,
             D = D,
             axis = axis,
             right = right,

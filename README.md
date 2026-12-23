@@ -2,8 +2,8 @@
 
 Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado até o gol escolhido, tipo míssil) embutida.
 
-- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal, 341.822 bytes)
-- `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 14.677 bytes)
+- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal, 342.861 bytes)
+- `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 15.299 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → `wyse_emf.lua` local do Workspace; 8.731 bytes)
 
 ## Estrutura
@@ -45,7 +45,9 @@ Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no v
 
 - No **[EMF] Futsal** (`GameId 10774027564` / `PlaceId 121477099199072`) o Wyse abre com a aba **EMF Futsal** entre `Visuals` e `Settings`: silent aim **teleguiado** — em vez da balística aberta antiga (0,3 s de hold reto + gravidade), o assist troca a `BodyVelocity` do `React` por um `BodyVelocity` próprio (`EMF_AssistGuide`) reescrito todo `Heartbeat` para a bola perseguir um ponto que anda sobre uma curva senoidal até o alvo dentro do gol escolhido. Como o `FutsalRoll` do jogo vê um mover na bola (`kickActive`), ele não aplica arrasto longo, curva de chão nem o teto de Y que atrapalhavam o chute.
   - **Gol (destino)**: `Auto` (gol adversário pelo time; se o time não identificar, pela posição no campo), `Away (+Z)` (boca em z 167,0) ou `Home (-Z)` (boca em z -178,9).
-  - **Canto do gol**: `Auto` (longe do adversário mais perto da boca), `Baixo` (x 13,8), `Alto` (x 34,0) ou `Centro` (x 23,9); **Altura no gol (Y)** de 1,5 a 11.
+  - **Canto do gol (lado X)**: escolhe só o lado em X — `Auto` (longe do adversário mais perto da boca), `Poste 13.8` (x 13,8), `Poste 34.0` (x 34,0) ou `Centro` (x 23,9). Não muda a altura.
+  - **Altura no gol (2=rasteiro, 11=alto)**: altura do centro da bola no plano do gol, 1,5–11, padrão **5,0** (2,2 = rasteiro; 9–11 = alto, abaixo do travessão em y 13,6 com centro até ~12,0 sem bater na trave).
+  - **Arco (sobe e desce no meio)**: 0–8 studs de altura extra no meio do voo (padrão 0 = reta inclinada do chute até o alvo).
   - **Potência** (0,5–3,0×): multiplica a velocidade de cruzeiro base de 120 studs/s; **Velocidade máx** (60–320) é o teto. Perto do alvo o guia freia e o mover é destruído ao cruzar o plano do gol/net.
   - **Curva** (0–30 studs): desvio lateral máximo no meio do voo (0 nas pontas, `bend` em s=0,5, 0 no alvo — a bola ainda fecha no gol); toggle de lado.
   - O guia para ao tocar `Post`/`Net`/`NetGuard`/`Wall`, em jogador, ao perder controle da bola, em 6 s ou com o Silent Aim desligado.
@@ -109,7 +111,7 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 
 | arquivo | bytes | sha256 (16 primeiros) |
 |---|---|---|
-| `dist/wyse_emf.lua` | 341822 | `45f0f739af9fef1a` |
-| `dist/emf_pitch_assist.lua` | 14677 | `a641345121a932d9` |
+| `dist/wyse_emf.lua` | 342861 | `afca47bb159c3c61` |
+| `dist/emf_pitch_assist.lua` | 15299 | `3963c6630aeb1bfd` |
 | `build/wyse_cbm.lua` | 321567 | `8a81e3d27f485eb9` |
 | `loader.luau` | 8731 | gerado por `build/make_loader.py` |

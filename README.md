@@ -34,8 +34,10 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/beazinhafr/wyse-emf/m
 Ou o build direto:
 
 ```lua
-loadstring(game:HttpGet("https://cdn.jsdelivr.net/gh/beazinhafr/wyse-emf@main/dist/wyse_emf.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/beazinhafr/wyse-emf/main/dist/wyse_emf.lua"))()
 ```
+
+Evite o link direto do jsDelivr (`cdn.jsdelivr.net/gh/beazinhafr/wyse-emf@main/...`): ele guarda cache de `@main` por até 12 h e serviria build velho depois de um push; o loader já usa o raw primeiro justamente por isso.
 
 O loader tenta `dist/wyse_emf.lua` primeiro no `raw.githubusercontent` (sempre o commit atual), depois no jsDelivr (CDN, pode cachear `@main` por até ~12 h), compila, e só então executa. Se a rede falhar nos dois, cai no `wyse_emf.lua` local do Workspace do executor.
 

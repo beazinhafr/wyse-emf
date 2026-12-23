@@ -2,7 +2,7 @@
 -- Gerado por build/make_loader.py a partir de build/loader.template.luau.
 -- No executor, uma linha so:
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/<owner>/<repo>/main/loader.luau"))()
--- Ordem: jsDelivr (CDN) -> raw.githubusercontent -> wyse_emf.lua local (Workspace).
+-- Ordem: raw.githubusercontent (sempre o commit atual) -> jsDelivr (CDN, pode cachear) -> wyse_emf.lua local (Workspace).
 
 local REPO = "__OWNER_REPO__"
 local BRANCH = "__BRANCH__"
@@ -174,14 +174,16 @@ toast.status("carregando build...", "load")
 toast.progress(0.15)
 
 local stamp = tostring(os.time())
+-- raw primeiro: jsDelivr guarda cache de @branch por ate ~12 h e serviria build velho
+-- logo depois de um push. jsDelivr fica de reserva para quando o raw estiver fora.
 local candidates = {
-    {
-        label = "jsDelivr",
-        url = "https://cdn.jsdelivr.net/gh/" .. REPO .. "@" .. BRANCH .. "/dist/wyse_emf.lua?t=" .. stamp,
-    },
     {
         label = "raw.githubusercontent",
         url = "https://raw.githubusercontent.com/" .. REPO .. "/" .. BRANCH .. "/dist/wyse_emf.lua?t=" .. stamp,
+    },
+    {
+        label = "jsDelivr",
+        url = "https://cdn.jsdelivr.net/gh/" .. REPO .. "@" .. BRANCH .. "/dist/wyse_emf.lua?t=" .. stamp,
     },
 }
 

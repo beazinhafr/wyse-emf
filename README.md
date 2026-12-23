@@ -37,7 +37,7 @@ Ou o build direto:
 loadstring(game:HttpGet("https://cdn.jsdelivr.net/gh/beazinhafr/wyse-emf@main/dist/wyse_emf.lua"))()
 ```
 
-O loader tenta `dist/wyse_emf.lua` no jsDelivr, depois em `raw.githubusercontent`, compila, e só então executa. Se a rede falhar nos dois, cai no `wyse_emf.lua` local do Workspace do executor.
+O loader tenta `dist/wyse_emf.lua` primeiro no `raw.githubusercontent` (sempre o commit atual), depois no jsDelivr (CDN, pode cachear `@main` por até ~12 h), compila, e só então executa. Se a rede falhar nos dois, cai no `wyse_emf.lua` local do Workspace do executor.
 
 Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no visual do header do Wyse: painel `#16181C` com canto 9 e contorno branco 11%, bolinha/wordmark **Wyse** em `#F6C06A` (GothamBold 19), linha de status (fonte 12) que muda de cor (`muted` baixando, `accent` "menu carregado", `danger` erro) e uma barra fina de progresso na base. Ele some sozinho 2,4 s depois do "menu carregado" (6 s em erro). O toast é opcional e isolado em `pcall`: se o executor não aceitar `CanvasGroup`/`gethui`, o load segue igual e só o console loga `[Wyse] carregado (...)`.
 

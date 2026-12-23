@@ -25,17 +25,21 @@ build/
 
 ## Usar no executor
 
-Loader (sempre pega o `dist/wyse_emf.lua` mais novo do branch):
+Loader (sempre pega o `dist/wyse_emf.lua` mais novo do branch, e mostra um toast rápido no tema do Wyse):
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/<owner>/<repo>/main/loader.luau"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/beazinhafr/wyse-emf/main/loader.luau"))()
 ```
 
 Ou o build direto:
 
 ```lua
-loadstring(game:HttpGet("https://cdn.jsdelivr.net/gh/<owner>/<repo>@main/dist/wyse_emf.lua"))()
+loadstring(game:HttpGet("https://cdn.jsdelivr.net/gh/beazinhafr/wyse-emf@main/dist/wyse_emf.lua"))()
 ```
+
+O loader tenta `dist/wyse_emf.lua` no jsDelivr, depois em `raw.githubusercontent`, compila, e só então executa. Se a rede falhar nos dois, cai no `wyse_emf.lua` local do Workspace do executor.
+
+Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no visual do header do Wyse: painel `#16181C` com canto 9 e contorno branco 11%, bolinha/wordmark **Wyse** em `#F6C06A` (GothamBold 19), linha de status (fonte 12) que muda de cor (`muted` baixando, `accent` "menu carregado", `danger` erro) e uma barra fina de progresso na base. Ele some sozinho 2,4 s depois do "menu carregado" (6 s em erro). O toast é opcional e isolado em `pcall`: se o executor não aceitar `CanvasGroup`/`gethui`, o load segue igual e só o console loga `[Wyse] carregado (...)`.
 
 - No **[EMF] Futsal** (`GameId 10774027564` / `PlaceId 121477099199072`) o Wyse abre com a aba **EMF Futsal** entre `Visuals` e `Settings`: silent aim no gol com canto automático, potência, velocidade máxima e curva.
 - No **[CBM] HUB** (`GameId 5449948450`) tudo do CBM funciona como antes; a aba EMF não é criada.
@@ -62,27 +66,25 @@ python build/make_loader.py <owner>/<repo> main
 
 Isso reescreve `loader.luau` com o slug do repositório (o único lugar que precisa do owner/repo).
 
-## Conectar ao GitHub (primeira vez)
+## Repositório remoto
 
-O repositório local já está em `wyse-repo/` com commit inicial no branch `main` (histórico local). Falta só criar o repositório remoto e dar push:
+Publicado em `https://github.com/beazinhafr/wyse-emf` (branch `main`, commit inicial `f3b7010`).
 
-1. Crie o repositório no site (github.com → New repository → nome, ex. `wyse-emf`, **sem** README/.gitignore/license para não conflitar). Público é o caminho simples: raw.githubusercontent e jsDelivr servem repositório público sem token.
-2. No terminal, dentro de `wyse-repo/`:
+Para atualizar depois de mexer no build:
 
-   ```
-   git remote add origin https://github.com/<owner>/<repo>.git
-   git push -u origin main
-   ```
+```
+python build/make_loader.py beazinhafr/wyse-emf main
+copy /Y build\wyse_emf.lua dist\wyse_emf.lua
+git add -A
+git commit -m "build: <descrição>"
+git push
+```
 
-   Na primeira vez o Git Credential Manager abre o navegador para autorizar (ou use um Personal Access Token como senha).
-3. Gere o loader para o seu slug: `python build/make_loader.py <owner>/<repo> main`, depois `git add loader.luau`, `git commit -m "loader: aponta para <owner>/<repo>"` e `git push`.
-4. Copie / adicione o link em `load` no seu executor:
+O `gh` está logado como `beazinhafr` (token no Windows Credential Manager); o `git push` usa o credential helper do `gh`, sem token em arquivo nem em URL.
 
-   ```lua
-   loadstring(game:HttpGet("https://raw.githubusercontent.com/<owner>/<repo>/main/loader.luau"))()
-   ```
+Se um dia mudar de conta/repositório, rode `python build/make_loader.py <owner>/<repo> main` — é o único lugar que carrega o slug (os dois URLs dentro do `loader.luau`).
 
-Alternativa com GitHub CLI (se instalar `gh` via `winget install GitHub.cli`):
+Alternativa com GitHub CLI para criar um repo novo:
 
 ```
 gh auth login
@@ -91,7 +93,7 @@ gh repo create <owner>/<repo> --public --source . --push
 
 ### Público vs privado
 
-- **Público**: raw.githubusercontent e jsDelivr funcionam direto, sem token.
+- **Público**: raw.githubusercontent e jsDelivr funcionam direto, sem token (é o caso do `beazinhafr/wyse-emf`).
 - **Privado**: jsDelivr não serve repositório privado; `raw.githubusercontent.com` exige token no header, e o `game:HttpGet` padrão não manda header custom. Para privado, use `request({Url=..., Headers={Authorization="Bearer <token>"}})` (se o executor tiver `request`) ou abaixe `wyse_emf.lua` manualmente para o Workspace e rode o fallback local do loader.
 
 Nunca commite token/credencial dentro dos scripts: o loader só precisa de um repositório público.
@@ -103,3 +105,4 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 | `dist/wyse_emf.lua` | 337282 | `9c57defb97191552` |
 | `dist/emf_pitch_assist.lua` | 12297 | `cd07c6076ad17339` |
 | `build/wyse_cbm.lua` | 321567 | `8a81e3d27f485eb9` |
+| `loader.luau` | 8099 | gerado por `build/make_loader.py` |

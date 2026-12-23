@@ -12,9 +12,9 @@ local COL = {
     accent = Color3.fromRGB(0xF6, 0xC0, 0x6A),
     panel = Color3.fromRGB(0x16, 0x18, 0x1C),
     text = Color3.fromRGB(255, 255, 255),
-    soft = Color3.fromRGB(0xC3, 0xC5, 0xC9),
     muted = Color3.fromRGB(0xA9, 0xAC, 0xB2),
     danger = Color3.fromRGB(0xFF, 0x8A, 0x7A),
+    white = Color3.new(1, 1, 1),
 }
 
 local TONE = {
@@ -26,17 +26,25 @@ local TONE = {
 -- toast unico no canto inferior: wordmark "Wyse" em accent (como o header) +
 -- a linha de status no lugar do nome da aba; barra fina de progresso na base.
 local function makeToast()
+    local gui
     local ok, toast = pcall(function()
         local players = game:GetService("Players")
         local tweenService = game:GetService("TweenService")
-        local gui = Instance.new("ScreenGui")
+        local host = (gethui and gethui()) or game:GetService("CoreGui")
+        -- limpa toasts de tentativas anteriores que nao chegaram a fechar
+        for _, old in ipairs(host:GetChildren()) do
+            if old.Name == "WyseLoader" then
+                pcall(function() old:Destroy() end)
+            end
+        end
+        gui = Instance.new("ScreenGui")
         gui.Name = "WyseLoader"
         gui.ResetOnSpawn = false
         gui.IgnoreGuiInset = true
         gui.DisplayOrder = 10000
         gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
         local parentOk = pcall(function()
-            gui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+            gui.Parent = host
         end)
         if not parentOk or not gui.Parent then
             gui.Parent = players.LocalPlayer:WaitForChild("PlayerGui")
@@ -85,7 +93,7 @@ local function makeToast()
         wordmark.TextSize = 19
         wordmark.TextXAlignment = Enum.TextXAlignment.Left
         wordmark.RichText = true
-        wordmark.Text = string.format('<font color="#%s">Wyse</font>', COL.accent:ToHex())
+        wordmark.Text = string.format('<font color="#%s">Wyse</font>', string.upper(COL.accent:ToHex()))
         wordmark.TextColor3 = COL.text
         wordmark.Parent = panel
 
@@ -149,6 +157,10 @@ local function makeToast()
     end)
     if ok then
         return toast
+    end
+    warn("[Wyse] toast falhou: " .. tostring(toast))
+    if gui then
+        pcall(function() gui:Destroy() end)
     end
     return {
         status = function() end,

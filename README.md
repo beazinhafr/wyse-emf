@@ -1,9 +1,9 @@
 # Wyse — CBM + EMF Futsal
 
-Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (silent aim de chute + power + curva) embutida.
+Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado até o gol escolhido, tipo míssil) embutida.
 
-- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal, 337.282 bytes)
-- `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma balística, sem o Wyse; 12.297 bytes)
+- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal, 341.822 bytes)
+- `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 14.677 bytes)
 - `loader.luau` — loader remoto (jsDelivr → raw.githubusercontent → `wyse_emf.lua` local do Workspace)
 
 ## Estrutura
@@ -41,7 +41,12 @@ O loader tenta `dist/wyse_emf.lua` no jsDelivr, depois em `raw.githubusercontent
 
 Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no visual do header do Wyse: painel `#16181C` com canto 9 e contorno branco 11%, bolinha/wordmark **Wyse** em `#F6C06A` (GothamBold 19), linha de status (fonte 12) que muda de cor (`muted` baixando, `accent` "menu carregado", `danger` erro) e uma barra fina de progresso na base. Ele some sozinho 2,4 s depois do "menu carregado" (6 s em erro). O toast é opcional e isolado em `pcall`: se o executor não aceitar `CanvasGroup`/`gethui`, o load segue igual e só o console loga `[Wyse] carregado (...)`.
 
-- No **[EMF] Futsal** (`GameId 10774027564` / `PlaceId 121477099199072`) o Wyse abre com a aba **EMF Futsal** entre `Visuals` e `Settings`: silent aim no gol com canto automático, potência, velocidade máxima e curva.
+- No **[EMF] Futsal** (`GameId 10774027564` / `PlaceId 121477099199072`) o Wyse abre com a aba **EMF Futsal** entre `Visuals` e `Settings`: silent aim **teleguiado** — em vez da balística aberta antiga (0,3 s de hold reto + gravidade), o assist troca a `BodyVelocity` do `React` por um `BodyVelocity` próprio (`EMF_AssistGuide`) reescrito todo `Heartbeat` para a bola perseguir um ponto que anda sobre uma curva senoidal até o alvo dentro do gol escolhido. Como o `FutsalRoll` do jogo vê um mover na bola (`kickActive`), ele não aplica arrasto longo, curva de chão nem o teto de Y que atrapalhavam o chute.
+  - **Gol (destino)**: `Auto` (gol adversário pelo time; se o time não identificar, pela posição no campo), `Away (+Z)` (boca em z 167,0) ou `Home (-Z)` (boca em z -178,9).
+  - **Canto do gol**: `Auto` (longe do adversário mais perto da boca), `Baixo` (x 13,8), `Alto` (x 34,0) ou `Centro` (x 23,9); **Altura no gol (Y)** de 1,5 a 11.
+  - **Potência** (0,5–3,0×): multiplica a velocidade de cruzeiro base de 120 studs/s; **Velocidade máx** (60–320) é o teto. Perto do alvo o guia freia e o mover é destruído ao cruzar o plano do gol/net.
+  - **Curva** (0–30 studs): desvio lateral máximo no meio do voo (0 nas pontas, `bend` em s=0,5, 0 no alvo — a bola ainda fecha no gol); toggle de lado.
+  - O guia para ao tocar `Post`/`Net`/`NetGuard`/`Wall`, em jogador, ao perder controle da bola, em 6 s ou com o Silent Aim desligado.
 - No **[CBM] HUB** (`GameId 5449948450`) tudo do CBM funciona como antes; a aba EMF não é criada.
 - Em qualquer outro jogo o Wyse abre sem a aba EMF e sem hook.
 - `_G.Wyse.unload()` desliga e restaura o `ToolManagment.React` original.
@@ -68,7 +73,7 @@ Isso reescreve `loader.luau` com o slug do repositório (o único lugar que prec
 
 ## Repositório remoto
 
-Publicado em `https://github.com/beazinhafr/wyse-emf` (branch `main`, commit inicial `f3b7010`).
+Publicado em `https://github.com/beazinhafr/wyse-emf` (branch `main`).
 
 Para atualizar depois de mexer no build:
 
@@ -102,7 +107,7 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 
 | arquivo | bytes | sha256 (16 primeiros) |
 |---|---|---|
-| `dist/wyse_emf.lua` | 337282 | `9c57defb97191552` |
-| `dist/emf_pitch_assist.lua` | 12297 | `cd07c6076ad17339` |
+| `dist/wyse_emf.lua` | 341822 | `45f0f739af9fef1a` |
+| `dist/emf_pitch_assist.lua` | 14677 | `a641345121a932d9` |
 | `build/wyse_cbm.lua` | 321567 | `8a81e3d27f485eb9` |
 | `loader.luau` | 8520 | gerado por `build/make_loader.py` |

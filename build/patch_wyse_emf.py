@@ -22,10 +22,11 @@ EMF_MODULE = r'''-- === [EMF Futsal] ===========================================
 -- Aba propria do menu Wyse, separada do gate do CBM (IS_CBM acima continua so
 -- no HUB). So roda quando IS_EMF: hooka ToolManagment.React (o modulo do
 -- Backpack que Shoot/Volley/Header chamam para registrar o chute) e, depois do
--- claim do jogo, reescreve a BodyVelocity presa na bola para o gol adversario.
--- Balistica: 0.3 s de hold reto (o Debris do React) + voo livre com a gravidade
--- do workspace; a curva e uma BodyForce lateral (EMF_AssistCurve) calculada
--- para a bola ainda terminar dentro do gol.
+-- claim do jogo, assume a bola com um BodyVelocity proprio (EMF_AssistGuide)
+-- reescrito a cada Heartbeat. A bola persegue um ponto que anda sobre uma curva
+-- quadrática até o alvo dentro do gol escolhido: teleguiada igual míssil.
+-- O mover deixa kickActive(ball) verdadeiro no FutsalRoll do jogo, que então
+-- não aplica arrasto longo, curva de chão nem o teto de Y do React.
 local EMFModule = (function()
     if not IS_EMF then
         return { active = false, stop = function() end }
@@ -34,26 +35,31 @@ local EMFModule = (function()
     local emfConfig = {
         Enabled = true,
         OnlyShoot = true,
-        Corner = "Auto",
-        Angle = 14,
-        AimY = 2.2,
-        Power = 1.0,
-        MaxSpeed = 240,
-        Curve = 0,
+        Goal = "Auto", -- "Auto" | "Away (+Z)" | "Home (-Z)"
+        Corner = "Auto", -- "Auto" | "Baixo" | "Alto" | "Centro"
+        AimY = 2.2, -- altura do alvo no plano do gol
+        Power = 1.0, -- multiplica a velocidade de cruzeiro base (120 studs/s)
+        MaxSpeed = 200, -- teto de velocidade (studs/s)
+        Curve = 0, -- desvio lateral maximo no meio do voo (studs)
         CurveRight = true,
         Verbose = true,
     }
 
     local emfPlayers = game:GetService("Players")
+    local emfRun = game:GetService("RunService")
     local emfWorkspace = game:GetService("Workspace")
     local emfLP = emfPlayers.LocalPlayer
 
-    -- Geometria medida no vivo: postes x 10.8 / 37.0, boca em z 167.0 / -178.9.
+    -- Geometria medida no vivo: postes x 10.8 / 37.0, boca em z 167.0 / -178.9,
+    -- travessao y 13.6. Alvo fica 1.2 studs dentro da boca do gol.
     local GOAL_AWAY = { label = "away", x = 23.9, z = 167.0, dir = 1 }
     local GOAL_HOME = { label = "home", x = 23.9, z = -178.9, dir = -1 }
     local CORNER_LOWX, CORNER_HIGHX, CORNER_MIDX = 13.8, 34.0, 23.9
-    local HOLD = 0.3
     local MID_Z = (GOAL_AWAY.z + GOAL_HOME.z) * 0.5
+    local BASE_SPEED = 120
+    local GOAL_INSET = 1.2
+    local MAX_FLIGHT = 6
+    local MOVER_NAME = "EMF_AssistGuide"
 
     local function emfLog(...)
         if emfConfig.Verbose then
@@ -62,6 +68,12 @@ local EMFModule = (function()
     end
 
     local function pickGoal(fromPos)
+        local mode = tostring(emfConfig.Goal or "Auto")
+        if mode:find("Away") then
+            return GOAL_AWAY
+        elseif mode:find("Home") then
+            return GOAL_HOME
+        end
         local team = emfLP.Team
         local tname = team and team.Name or ""
         if tname:find("Home") then
@@ -73,10 +85,7 @@ local EMFModule = (function()
         local chr = emfLP.Character
         local hrp = chr and chr:FindFirstChild("HumanoidRootPart")
         local z = hrp and hrp.Position.Z or fromPos.Z
-        if z > MID_Z then
-            return GOAL_AWAY
-        end
-        return GOAL_HOME
+        return if z > MID_Z then GOAL_AWAY else GOAL_HOME
     end
 
     local function pickCornerX(goal, ballPos)
@@ -112,45 +121,197 @@ local EMFModule = (function()
         return if ballPos.X < goal.x then CORNER_HIGHX else CORNER_LOWX
     end
 
-    local function computeShot(fromPos, target)
-        local delta = target - fromPos
-        local dy = delta.Y
-        local D = math.sqrt(delta.X * delta.X + delta.Z * delta.Z)
-        if D < 0.75 then
-            return nil
+    local function cruiseSpeed(D)
+        local speed = BASE_SPEED * emfConfig.Power
+        if speed ~= speed then
+            speed = BASE_SPEED
         end
-        local u = Vector3.new(delta.X / D, 0, delta.Z / D)
-        local right = Vector3.new(-u.Z, 0, u.X)
-        local g = emfWorkspace.Gravity
+        speed = math.clamp(speed, 35, emfConfig.MaxSpeed)
+        if D < 30 then
+            speed = math.min(speed, math.max(40, D / 0.22))
+        end
+        return speed
+    end
 
-        local theta = math.rad(emfConfig.Angle)
-        if D * math.tan(theta) <= dy then
-            theta = math.atan(dy / D) + 0.08
-        end
-        local tau = math.sqrt(2 * (D * math.tan(theta) - dy) / g)
-        tau = tau / math.max(emfConfig.Power, 0.05)
-        if tau < 0.05 then
-            tau = 0.05
-        end
-        local T = HOLD + tau
-        local vh = D / T
-        local vy = (dy + 0.5 * g * tau * tau) / T
-
+    local function signedBend()
         local bend = emfConfig.Curve
         if not emfConfig.CurveRight then
             bend = -bend
         end
-        local vlat = 0
-        if bend ~= 0 and tau > 0.06 then
-            vlat = -bend / T
+        return bend
+    end
+
+    -- Ponto da trajetoria no progresso s (0 = origem, 1 = alvo). A curva e um
+    -- arco senoidal lateral: desvio 0 nas pontas, bend studs no meio do voo.
+    local function pathPoint(g, s)
+        local pt = g.start:Lerp(g.target, s)
+        if g.bend ~= 0 then
+            pt = pt + g.right * (g.bend * math.sin(math.pi * s))
+        end
+        return pt
+    end
+
+    local guides = {}
+
+    local function stopGuide(g, why)
+        if g.done then
+            return
+        end
+        g.done = true
+        if g.conn then
+            g.conn:Disconnect()
+            g.conn = nil
+        end
+        if g.touch then
+            g.touch:Disconnect()
+            g.touch = nil
+        end
+        if g.mover and g.mover.Parent then
+            g.mover:Destroy()
+        end
+        if guides[g.ball] == g then
+            guides[g.ball] = nil
+        end
+        emfLog("guia fim (" .. tostring(why) .. ")")
+    end
+
+    local function stopAllGuides(why)
+        for _, g in pairs(guides) do
+            stopGuide(g, why)
+        end
+    end
+
+    local function stepGuide(g)
+        if g.done then
+            return
+        end
+        if not emfConfig.Enabled then
+            stopGuide(g, "silent off")
+            return
+        end
+        local ball = g.ball
+        if ball.Parent ~= g.balls or ball.Anchored or ball:FindFirstChild("wrld") then
+            stopGuide(g, "bola sem controle")
+            return
+        end
+        local pos = ball.Position
+        local target = g.target
+        local dist = (target - pos).Magnitude
+        -- passou do plano do alvo (ja dentro/atras da linha) ou chegou colado nele
+        if g.goal.dir * (pos.Z - target.Z) >= 0 or dist <= 1.3 then
+            stopGuide(g, "chegou no alvo")
+            return
+        end
+        if os.clock() - g.started > MAX_FLIGHT then
+            stopGuide(g, "timeout")
+            return
         end
 
-        local velocity = u * vh + right * vlat + Vector3.new(0, vy, 0)
-        local speed = velocity.Magnitude
-        if speed > emfConfig.MaxSpeed then
-            velocity = velocity * (emfConfig.MaxSpeed / speed)
+        -- progresso = projecao horizontal da bola no eixo origem -> alvo
+        local along = (pos - g.start):Dot(g.axis)
+        local s = math.clamp(along / g.D, 0, 1)
+        local lead = math.clamp((g.speed * 0.07) / g.D, 0.02, 0.12)
+        local aim = pathPoint(g, math.min(s + lead, 1))
+        local dir = aim - pos
+        if dir.Magnitude < 1e-3 then
+            dir = g.axis
+        else
+            dir = dir.Unit
         end
-        return velocity, right, tau, T, bend
+        -- freia perto do alvo (75% da velocidade de cruzeiro ou o que o freio pedir)
+        local speed = math.clamp(dist * 4.5, 35, g.speed)
+        g.mover.Velocity = dir * speed
+    end
+
+    local function startGuide(ball, bodyVelocity, goal, cornerX)
+        local old = guides[ball]
+        if old then
+            stopGuide(old, "novo chute")
+        end
+        local p = ball.Position
+        local target = Vector3.new(cornerX, emfConfig.AimY, goal.z + goal.dir * GOAL_INSET)
+        local delta = target - p
+        local D = math.sqrt(delta.X * delta.X + delta.Z * delta.Z)
+        if D < 0.75 then
+            return false
+        end
+        local axis = Vector3.new(delta.X / D, 0, delta.Z / D)
+        local right = Vector3.new(-axis.Z, 0, axis.X)
+        local bend = signedBend()
+        local cruise = cruiseSpeed(D)
+
+        -- remove a BodyVelocity do React (Debris 0.3) e a BodyForce de curva do jogo
+        if bodyVelocity and bodyVelocity.Parent then
+            bodyVelocity:Destroy()
+        end
+        for _, child in ipairs(ball:GetChildren()) do
+            if child:IsA("BodyForce") and child.Name == "BodyForce" then
+                child:Destroy()
+            end
+            if child.Name == MOVER_NAME and child:IsA("BodyVelocity") then
+                child:Destroy()
+            end
+        end
+
+        local mover = Instance.new("BodyVelocity")
+        mover.Name = MOVER_NAME
+        mover.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+        mover.P = 4000
+        mover.Parent = ball
+
+        local g = {
+            ball = ball,
+            balls = ball.Parent,
+            goal = goal,
+            target = target,
+            cornerX = cornerX,
+            start = p,
+            axis = axis,
+            right = right,
+            D = D,
+            bend = bend,
+            speed = cruise,
+            mover = mover,
+            started = os.clock(),
+            done = false,
+        }
+        guides[ball] = g
+
+        -- primeiro empurrao ja na direcao do ponto a frente na curva
+        local lead = math.clamp((cruise * 0.05) / D, 0.02, 0.15)
+        local aim = pathPoint(g, lead)
+        local dir = aim - p
+        if dir.Magnitude < 1e-3 then
+            dir = axis
+        else
+            dir = dir.Unit
+        end
+        mover.Velocity = dir * cruise
+
+        g.conn = emfRun.Heartbeat:Connect(function()
+            local ok, err = pcall(stepGuide, g)
+            if not ok then
+                emfLog("erro no guia: " .. tostring(err))
+                stopGuide(g, "erro")
+            end
+        end)
+
+        g.touch = ball.Touched:Connect(function(hit)
+            if hit.Name == "Post" or hit.Name == "Net" or hit.Name == "NetGuard" or hit.Name == "Wall" then
+                stopGuide(g, hit.Name)
+                return
+            end
+            local model = hit:FindFirstAncestorOfClass("Model")
+            if model and model:FindFirstChildOfClass("Humanoid") then
+                stopGuide(g, "jogador")
+            end
+        end)
+
+        emfLog(string.format(
+            "chute teleguiado -> gol %s cantoX=%.1f speed=%.0f curva=%.1f D=%.0f alvo=(%.1f, %.1f, %.1f)",
+            goal.label, cornerX, cruise, bend, D, target.X, target.Y, target.Z
+        ))
+        return true
     end
 
     local function applyRedirect(ball, bodyVelocity)
@@ -178,6 +339,7 @@ local EMFModule = (function()
 
         local p = ball.Position
         local goal = pickGoal(p)
+        -- ja passou da linha do gol escolhido: nao puxa a bola pra tras
         if goal.dir == 1 and p.Z > goal.z - 1.0 then
             return
         end
@@ -186,61 +348,10 @@ local EMFModule = (function()
         end
 
         local cornerX = pickCornerX(goal, p)
-        local target = Vector3.new(cornerX, emfConfig.AimY, goal.z + goal.dir * 1.2)
-        local velocity, right, tau, T, bend = computeShot(p, target)
-        if not velocity then
-            return
+        local ok, res = pcall(startGuide, ball, bodyVelocity, goal, cornerX)
+        if not ok then
+            emfLog("erro no chute: " .. tostring(res))
         end
-
-        -- tira a BodyForce de curva do jogo para ela nao puxar o chute pra fora do gol
-        for _, child in ipairs(ball:GetChildren()) do
-            if child:IsA("BodyForce") and child.Name == "BodyForce" then
-                child:Destroy()
-            end
-        end
-
-        -- o React zera MaxForce.Y em chute baixo preso no chao; restaura autoridade total
-        bodyVelocity.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
-        bodyVelocity.Velocity = velocity
-
-        if bend ~= 0 and tau > 0.06 then
-            local mass = ball.AssemblyMass
-            if mass <= 0 then
-                mass = ball:GetMass()
-            end
-            local accel = 2 * bend / (tau * tau)
-            local force = Instance.new("BodyForce")
-            force.Name = "EMF_AssistCurve"
-            force.Force = right * (mass * accel)
-            force.Parent = ball
-            local conn
-            conn = ball.Touched:Connect(function(hit)
-                if hit.Name == "Post" or hit.Name == "Net" or hit.Name == "NetGuard"
-                    or hit.Name == "Wall" or hit.Name == "EMF_Piso" then
-                    if conn then
-                        conn:Disconnect()
-                        conn = nil
-                    end
-                    if force.Parent then
-                        force:Destroy()
-                    end
-                end
-            end)
-            task.delay(T + 0.25, function()
-                if conn then
-                    conn:Disconnect()
-                    conn = nil
-                end
-                if force.Parent then
-                    force:Destroy()
-                end
-            end)
-        end
-
-        emfLog(string.format(
-            "shot -> gol %s cantoX=%.1f speed=%.0f tau=%.2f curva=%.1f",
-            goal.label, cornerX, velocity.Magnitude, tau, bend
-        ))
     end
 
     local hooked = setmetatable({}, { __mode = "k" })
@@ -291,6 +402,7 @@ local EMFModule = (function()
     end
 
     local function stopEMF()
+        stopAllGuides("unload")
         local tm = lastTM
         if tm and tm.__emf_pitch_assist and type(tm.__emf_real_react) == "function" then
             tm.React = tm.__emf_real_react
@@ -300,9 +412,10 @@ local EMFModule = (function()
         local balls = emfWorkspace:FindFirstChild("Balls")
         if balls then
             for _, b in ipairs(balls:GetChildren()) do
-                local f = b:FindFirstChild("EMF_AssistCurve")
-                if f then
-                    f:Destroy()
+                for _, child in ipairs(b:GetChildren()) do
+                    if child.Name == MOVER_NAME or child.Name == "EMF_AssistCurve" then
+                        child:Destroy()
+                    end
                 end
             end
         end
@@ -327,9 +440,12 @@ local EMFModule = (function()
     aimGroup:AddToggle("EMFEnabledToggle", {
         Text = "Silent Aim (chute vai no gol)",
         Default = true,
-        Tooltip = "Todo chute do Shoot/Volley/Header vai para o gol adversario",
+        Tooltip = "Todo chute do Shoot/Volley/Header e teleguiado ate o gol escolhido",
         Callback = function(on)
             emfConfig.Enabled = on
+            if not on then
+                stopAllGuides("silent off")
+            end
             do return end
         end,
     }):AddKeyPicker("EMFEnabledKeybind", {
@@ -341,9 +457,19 @@ local EMFModule = (function()
     aimGroup:AddToggle("EMFOnlyShootToggle", {
         Text = "So no Shoot",
         Default = true,
-        Tooltip = "Desligado: tambem redireciona Long/Pass/Pivot",
+        Tooltip = "Desligado: tambem teleguia Long/Pass/Pivot",
         Callback = function(on)
             emfConfig.OnlyShoot = on
+            do return end
+        end,
+    })
+    aimGroup:AddDropdown("EMFGoalDropdown", {
+        Values = { "Auto", "Away (+Z)", "Home (-Z)" },
+        Default = "Auto",
+        Text = "Gol (destino)",
+        Tooltip = "Auto = gol adversario pelo seu time; Away = boca em +Z; Home = boca em -Z",
+        Callback = function(v)
+            emfConfig.Goal = v
             do return end
         end,
     })
@@ -353,18 +479,6 @@ local EMFModule = (function()
         Text = "Canto do gol",
         Callback = function(v)
             emfConfig.Corner = v
-            do return end
-        end,
-    })
-    aimGroup:AddSlider("EMFAngleSlider", {
-        Text = "Angulo de lancamento (graus)",
-        Default = 14,
-        Min = 5,
-        Max = 45,
-        Rounding = 0,
-        Tooltip = "Mais baixo = mais reto e rapido; mais alto = mais alto",
-        Callback = function(v)
-            emfConfig.Angle = v
             do return end
         end,
     })
@@ -382,12 +496,12 @@ local EMFModule = (function()
 
     local shotGroup = Tabs.EMF:AddRightGroupbox("EMF Power / Curve")
     shotGroup:AddSlider("EMFPowerSlider", {
-        Text = "Potencia (Power)",
+        Text = "Potencia (x velocidade base 120)",
         Default = 1.0,
         Min = 0.5,
         Max = 3,
         Rounding = 2,
-        Tooltip = "Acelera o chute (1.0 = normal)",
+        Tooltip = "Multiplica a velocidade de cruzeiro do missil; limitado por Velocidade max",
         Callback = function(v)
             emfConfig.Power = v
             do return end
@@ -395,9 +509,9 @@ local EMFModule = (function()
     })
     shotGroup:AddSlider("EMFMaxSpeedSlider", {
         Text = "Velocidade max (studs/s)",
-        Default = 240,
+        Default = 200,
         Min = 60,
-        Max = 400,
+        Max = 320,
         Rounding = 0,
         Callback = function(v)
             emfConfig.MaxSpeed = v
@@ -410,7 +524,7 @@ local EMFModule = (function()
         Min = 0,
         Max = 30,
         Rounding = 0,
-        Tooltip = "Desvio lateral no gol; a mira compensa pra bola ainda entrar",
+        Tooltip = "Desvio lateral maximo no meio do voo; o missil ainda fecha no alvo",
         Callback = function(v)
             emfConfig.Curve = v
             do return end
@@ -436,21 +550,33 @@ local EMFModule = (function()
     local function preview(fromPos)
         local goal = pickGoal(fromPos)
         local cornerX = pickCornerX(goal, fromPos)
-        local target = Vector3.new(cornerX, emfConfig.AimY, goal.z + goal.dir * 1.2)
-        local velocity, right, tau, T, bend = computeShot(fromPos, target)
-        if not velocity then
+        local target = Vector3.new(cornerX, emfConfig.AimY, goal.z + goal.dir * GOAL_INSET)
+        local delta = target - fromPos
+        local D = math.sqrt(delta.X * delta.X + delta.Z * delta.Z)
+        if D < 0.75 then
             return nil
         end
+        local axis = Vector3.new(delta.X / D, 0, delta.Z / D)
+        local right = Vector3.new(-axis.Z, 0, axis.X)
+        local bend = signedBend()
+        local g = {
+            start = fromPos,
+            target = target,
+            right = right,
+            bend = bend,
+        }
         return {
             goal = goal.label,
             cornerX = cornerX,
             target = target,
-            velocity = velocity,
-            speed = velocity.Magnitude,
-            tau = tau,
-            T = T,
-            right = right,
+            speed = cruiseSpeed(D),
             bend = bend,
+            D = D,
+            axis = axis,
+            right = right,
+            pathAt = function(s)
+                return pathPoint(g, math.clamp(s, 0, 1))
+            end,
         }
     end
 
@@ -461,6 +587,7 @@ local EMFModule = (function()
         config = emfConfig,
         preview = preview,
         stop = stopEMF,
+        stopGuides = stopAllGuides,
     }
 end)()
 '''

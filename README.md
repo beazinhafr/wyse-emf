@@ -80,7 +80,7 @@ git commit -m "build: <descrição>"
 git push
 ```
 
-O `gh` está logado como `beazinhafr` (token no Windows Credential Manager); o `git push` usa o credential helper do `gh`, sem token em arquivo nem em URL.
+O `gh` está autenticado como `beazinhafr`: o token fica na entrada `gh:_refreshable:github.com:beazinhafr` do Windows Credential Manager. Em shell não interativo o `gh auth status` pode dizer "not logged in"; nesse caso exporte esse access token em `GH_TOKEN` para o `git push` (ou rode `gh auth login` de novo). Nenhum token fica em arquivo do repo nem em URL.
 
 Se um dia mudar de conta/repositório, rode `python build/make_loader.py <owner>/<repo> main` — é o único lugar que carrega o slug (os dois URLs dentro do `loader.luau`).
 
@@ -105,4 +105,4 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 | `dist/wyse_emf.lua` | 337282 | `9c57defb97191552` |
 | `dist/emf_pitch_assist.lua` | 12297 | `cd07c6076ad17339` |
 | `build/wyse_cbm.lua` | 321567 | `8a81e3d27f485eb9` |
-| `loader.luau` | 8099 | gerado por `build/make_loader.py` |
+| `loader.luau` | 8520 | gerado por `build/make_loader.py` |

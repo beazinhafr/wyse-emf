@@ -4,7 +4,7 @@ Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado
 
 - `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal, 341.822 bytes)
 - `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 14.677 bytes)
-- `loader.luau` — loader remoto (jsDelivr → raw.githubusercontent → `wyse_emf.lua` local do Workspace)
+- `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → `wyse_emf.lua` local do Workspace; 8.731 bytes)
 
 ## Estrutura
 
@@ -112,4 +112,4 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 | `dist/wyse_emf.lua` | 341822 | `45f0f739af9fef1a` |
 | `dist/emf_pitch_assist.lua` | 14677 | `a641345121a932d9` |
 | `build/wyse_cbm.lua` | 321567 | `8a81e3d27f485eb9` |
-| `loader.luau` | 8520 | gerado por `build/make_loader.py` |
+| `loader.luau` | 8731 | gerado por `build/make_loader.py` |

@@ -2,7 +2,7 @@
 
 Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado até o gol escolhido, tipo míssil) embutida.
 
-- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal, 352.793 bytes)
+- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal + lista PRS no Char Skin, 393.254 bytes)
 - `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 24.001 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → `wyse_emf.lua` local do Workspace; 8.731 bytes)
 
@@ -21,6 +21,9 @@ build/
   patch_wyse_emf.py         wyse_cbm.lua -> wyse_emf.lua (aba EMF Futsal, gate IS_EMF)
   loader.template.luau      template do loader (marcadores __OWNER_REPO__ / __BRANCH__)
   make_loader.py            injeta owner/repo + branch no template e escreve loader.luau
+  gen_prs_list.py           prstracker.gg -> prs_players_s17.json + prs_players_s17.lua (lista PRS)
+  prs_players_s17.json      snapshot da season 17 (1060 jogadores: classe + posicao)
+  prs_players_s17.lua       bloco Lua PRS_PLAYERS (colado em script mps.txt)
 ```
 
 ## Usar no executor
@@ -55,6 +58,16 @@ Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no v
 - No **[CBM] HUB** (`GameId 5449948450`) tudo do CBM funciona como antes; a aba EMF não é criada.
 - Em qualquer outro jogo o Wyse abre sem a aba EMF e sem hook.
 - `_G.Wyse.unload()` desliga e restaura o `ToolManagment.React` original.
+
+## Char Skin — Lista PRS (prstracker.gg)
+
+No grupo **Char Skin** (aba `Visuals`) o campo `Nome do jogador` continua aceitando username/display/ID, e abaixo do toggle `Manter ao renascer` entrou a lista de jogadores do `prstracker.gg` (season 17) separada por **classe** e **posição**:
+
+- `PRS_PLAYERS[classe][posicao] = { {username, roblox_id}, ... }` — 1060 jogadores (contas primárias, sem username-lixo). Classes: `X` (5), `S+` (3), `S` (18), `S-` (10), `A+` (10), `A` (47), `A-` (22), `B+` (22), `B` (251), `B-` (69), `C+` (37), `C` (251), `C-` (53), `D` (153) e sem classe (109). Posições: `GK` (43), `DEF` (219), `MID` (209), `FWD` (99) e sem posição (490 — o site não tem registro de posição para esses).
+- A classe vem da convocatória S17 (`s17_squads[].players[].cls`, que tem X e S+) quando existe; senão do `rank` do diretório de jogadores do site. A posição segue a mesma ordem do site: `POS_OVERRIDE` → `position`/`pos`/`positions`/`pos_by_team` → última rating com `pos`, normalizada para GK/DEF/MID/FWD.
+- Controles no grupo: `Lista PRS - classe` (Todas + X, S+, S, S-, A+, A, A-, B+, B, B-, C+, C, C-, D, Sem classe), `Lista PRS - posicao` (Todas, GK, DEF, MID, FWD, Sem pos), `Lista PRS - jogador` (12 por página, ordenado por classe de X a D e depois por nome; cada item aparece como `nome  [CLASSE POS]`) e os botões `Lista PRS - pagina anterior` / `Lista PRS - proxima pagina`.
+- Escolher um jogador preenche o `Nome do jogador`, guarda `Skin.pendingName` e chama `Skin.previewName` — o username do PRS é o da conta Roblox, então o `Skin.resolve` acha o id (`GetUserIdFromNameAsync`) e o viewport gira o boneco.
+- Para regenerar a lista (quando a season mudar): `python gen_prs_list.py` em `build/` baixa o site de novo e reescreve `prs_players_s17.json` + `prs_players_s17.lua` (`--cached` só regera o Lua a partir do snapshot). Depois troque o bloco entre `-- >>> PRS_PLAYERS_DATA` e `-- <<< PRS_PLAYERS_DATA` no `script mps.txt` e rode os dois patchers.
 
 ## Rebuild
 
@@ -112,7 +125,8 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 
 | arquivo | bytes | sha256 (16 primeiros) |
 |---|---|---|
-| `dist/wyse_emf.lua` | 352793 | `ed3d7cdfb4d774e1` |
+| `dist/wyse_emf.lua` | 393254 | `7fd4fa515602a946` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
-| `build/wyse_cbm.lua` | 321567 | `8a81e3d27f485eb9` |
+| `build/wyse_cbm.lua` | 362028 | `662d3a8718951100` |
+| `build/script mps.txt` | 341461 | `0ded87f9847df956` |
 | `loader.luau` | 8731 | gerado por `build/make_loader.py` |

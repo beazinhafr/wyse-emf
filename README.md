@@ -2,8 +2,8 @@
 
 Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado até o gol escolhido, tipo míssil) embutida.
 
-- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal + lista PRS no Char Skin, 396.493 bytes)
-- `dist/wyse_cbm.lua` — build do CBM (Wyse + HUB CBM + Char Skin/lista PRS, sem a aba EMF, 365.267 bytes)
+- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal + lista PRS no Char Skin, 394.385 bytes)
+- `dist/wyse_cbm.lua` — build do CBM (Wyse + HUB CBM + Char Skin/lista PRS, sem a aba EMF, 363.159 bytes)
 - `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 24.001 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → `wyse_emf.lua` local do Workspace; 8.731 bytes)
 
@@ -63,9 +63,18 @@ Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no v
   - **Curva** (0–30 studs): desvio lateral máximo no meio do voo (0 nas pontas, `bend` em s=0,5, 0 no alvo — a bola ainda fecha no gol); toggle de lado.
   - **Trajetória da bola** (`EMF Trajetorias` → `Trajetoria da bola`): `Normal` (míssil reto/curvo de sempre), `Slingshot` (vai fundo na área perto do gol, puxa para trás e volta), `Boomerang` (chuta para trás subindo quase até o teto — ápice ~70 studs, 2–3 studs abaixo das vigas do telhado — e volta com tudo para o gol escolhido), `Helice` (espiral de 3 voltas; o raio acompanha a velocidade: 6 studs a 120, ~22 a 600), `Zigue-zague` (2 ondas laterais de 14 studs) e `Pulos` (3 saltos de 7 studs). Nos modos trick o guia persegue o ponto da curva amostrada mais próximo da bola (193 pontos, lookahead ~1 frame) em vez do relógio de voo, e o plano do gol só encerra o guia depois de 85% da curva. O `Arco` soma altura nos modos com `sin(pi*u)` e a `Curva` soma metade do desvio lateral nos modos Catmull-Rom (Slingshot/Boomerang) e vira desvio lateral total no `Pulos`.
   - O guia para ao tocar `Post`/`Net`/`NetGuard`/`Wall`, em jogador, ao perder controle da bola, em 6 s ou com o Silent Aim desligado. Contato com o próprio chutador (o `Shoot` chama `React` de dentro do `Touched` da perna, então a bola começa o guia encostada no jogador local) e com o personagem local é ignorado, e nos primeiros 0,12 s qualquer contato humano é ignorado — antes disso o `ball.Touched` matava o guia no mesmo contato do chute e a bola só saía com o empurrão raso inicial.
-- No **[CBM] HUB** (`GameId 5449948450`) tudo do CBM funciona como antes; a aba EMF não é criada.
+- No **[CBM] HUB** (`GameId 5449948450`) tudo do CBM funciona como antes, exceto Reach/Reach Ball, que viraram só locais (ver seção "Reach no CBM"); a aba EMF não é criada.
 - Em qualquer outro jogo o Wyse abre sem a aba EMF e sem hook.
 - `_G.Wyse.unload()` desliga e restaura o `ToolManagment.React` original.
+
+## Reach no CBM (v1.2.7)
+
+No `[CBM] HUB` (`IS_CBM`) **o Reach e o Reach Ball são só locais**: a hitbox é posicionada e o `visualizer` desenha, mas `updateReachPart` retorna antes do `firetouchinterest` — nenhum toque sai do cliente pelo script. Fora do CBM (EMF e outros jogos) o loop original por parte do corpo continua inteiro.
+
+- **Por quê**: o `MechanicsModule.React` do CBM chama `MainFunction:InvokeServer("Ownership", ...)` e o servidor valida/derruba o `Owner` fora do alcance real. Medido ao vivo: `React` a ~185 studs volta `true` no cliente, `Owner` é revertido pelo servidor em <0,5 s; `React` a 55,2 studs devolveu `Ownership ... res=false` em 22 ms e a conta levou **ban "Code 505"** da experiência na sequência. O anticheat do HUB (`IntegrityController` + `Event.MainEvent` com `ClientCheckCrash=true`) também marca toque de bola em membro fora dos pés via `ClientCheck` ("Gap"/"Rate"/"Contact"). Não dá para chegar com o corpo na bola longe sem cair no mesmo invoke.
+- **Reach Ball**: em `getBallReach`, no CBM a bola precisa estar dentro da caixa do **Reach do corpo** (`getReachBox`/`getReachCenter`: `Size`, tamanho personalizado, Comp Reach, Infinite e offsets), com a folga do raio da bola — então Reach pequeno = alcance pequeno. Antes a caixa ficava centrada na bola (sempre dentro dela) e, com `MaxDist 0`, qualquer bola do mapa entrava. `MaxDist > 0` continua como limite extra.
+- O bloco antigo `silenceWatch`/`touchReach`/`REACH_LIMBS` foi removido (não silenciava o watcher de verdade e o toque a distância é o que bane).
+- UI: no CBM o toggle do Reach aparece como `Master Toggle (so visual no CBM)`, o tooltip do Reach Ball avisa que só ativa dentro do Reach do corpo (visual, sem toque), e o `MaxDist` diz `0 = segue o Reach do corpo`.
 
 ## Char Skin — Lista PRS (prstracker.gg)
 
@@ -135,9 +144,10 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 
 | arquivo | bytes | sha256 (16 primeiros) |
 |---|---|---|
-| `dist/wyse_emf.lua` | 396493 | `f2ba5fca8c53936f` |
-| `dist/wyse_cbm.lua` | 365267 | `32752191b043b8c8` |
+| `dist/wyse_emf.lua` | 394385 | `15197f21cbb2be12` |
+| `dist/wyse_cbm.lua` | 363159 | `01247b4c8341a27b` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
-| `build/wyse_cbm.lua` | 365267 | `32752191b043b8c8` |
+| `build/wyse_cbm.lua` | 363159 | `01247b4c8341a27b` |
+| `build/wyse_emf.lua` | 394385 | `15197f21cbb2be12` |
 | `build/script mps.txt` | 344700 | `9ab75e2c0cccbd6d` |
 | `loader.luau` | 8731 | gerado por `build/make_loader.py` |

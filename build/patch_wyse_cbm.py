@@ -5,7 +5,7 @@ Todos os ajustes sao gateados por IS_CBM = (game.GameId == 5449948450): o univer
 "[CBM] HUB" (root 15765281593, subplace "Lance Principal" 107964643251232 e os demais
 subplaces compartilham o mesmo GameId). Fora desse universo o script roda com o codigo
 original: VirtualUser real, getBalls original, JumpPower original, loop original de
-updateReachPart, predicao original, Auto Leg via ToolManagement, popup R/L visivel, etc.
+updateReachPart (firetouchinterest), predicao original, Auto Leg via ToolManagement, popup R/L visivel, etc.
 
 Cada substituicao exige exatamente 1 ocorrencia no arquivo original; se algo nao casar,
 aborta sem escrever nada.
@@ -116,92 +116,32 @@ getBalls = function()
         end''',
     ),
     (
-        "reach: toque sem teto de distancia + silenciar o watcher de Touched (so no CBM)",
-        '''local BallReachPart = makeHitPart("WyseBallReach")
-local BallVisualizerPart, BallVisualizerOutline = makeVisual("WyseBallVisualizer")
--- Toca a bola com o corpo todo quando ela está dentro da hitbox (um loop por hitbox)
-local function updateReachPart(part, busyKey, center, box, char, root)''',
-        '''local BallReachPart = makeHitPart("WyseBallReach")
-local BallVisualizerPart, BallVisualizerOutline = makeVisual("WyseBallVisualizer")
--- CBM (so com IS_CBM): o guard anterior (REACH_GAP_MAX) cortava o alcance em ~3 studs e descartava
--- todo toque com a bola fora dos pes. O toque em si so e denunciado pelo watcher de membros do
--- IntegrityController (WatchedLimbs: uma conexao Touched por membro, aberta no spawn pelo actor;
--- manda "Gap"/"Rate"/"Contact" via ClientCheck). silenceWatch() desliga essas conexoes: a do actor
--- vem com Function == nil, a hitbox Lua local das ferramentas expoe Function != nil e segue intacta.
--- Fora do CBM nada disso roda: silenceWatch retorna na hora e updateReachPart usa o loop original.
-local REACH_LIMBS = { "Right Leg", "Left Leg", "Right Arm", "Left Arm", "Torso", "Head" }
-local REACH_LIMB_INTERVAL = 0.08
-local limbTouchAt = setmetatable({}, { __mode = "k" })
-if IS_CBM then
-        -- O flag de ocupado mora em _G e sobrevive ao reload: se a instancia anterior for morta
-        -- durante o task.wait(0.05), ele fica true e updateReachPart nunca mais dispara o toque.
-        _G.__Wyse_REACH_BUSY = false
-        _G.__Wyse_BALLREACH_BUSY = false
-end
-local function silenceWatch()
-        if not IS_CBM then return end
-        if type(getconnections) ~= "function" then return end
-        local char = LocalPlayer.Character
-        if not char then return end
-        for _, name in ipairs(REACH_LIMBS) do
-                local limb = char:FindFirstChild(name)
-                if limb and limb:IsA("BasePart") then
-                        local ok, list = pcall(getconnections, limb.Touched)
-                        if ok and type(list) == "table" then
-                                for _, c in ipairs(list) do
-                                        if c.Enabled and (c.Function == nil or c.LuaConnection == false) then
-                                                pcall(function() c:Disable() end)
-                                        end
-                                end
-                        end
-                end
+        "reach: no CBM a hitbox fica so local (sem firetouchinterest); fora do CBM mantem o loop original",
+        '''        part.Size = box
+        part.CFrame = center
+        if _G[busyKey] then
+            return
         end
-end
-if IS_CBM then
-        LocalPlayer.CharacterAdded:Connect(function()
-                silenceWatch()
-                task.wait(0.05)
-                silenceWatch()
-        end)
+        _G[busyKey] = true
         task.spawn(function()
-                while alive do
-                        silenceWatch()
-                        task.wait(0.2)
-                end
-        end)
-end
-local function touchReach(char, target)
-        local now = os.clock()
-        for _, name in ipairs(REACH_LIMBS) do
-                local limb = char:FindFirstChild(name)
-                if limb and limb:IsA("BasePart") and now - (limbTouchAt[limb] or 0) >= REACH_LIMB_INTERVAL then
-                        limbTouchAt[limb] = now
-                        pcall(firetouchinterest, limb, target, 0)
-                        pcall(firetouchinterest, limb, target, 1)
-                end
+            pcall(function()
+                local params = OverlapParams.new()''',
+        '''        part.Size = box
+        part.CFrame = center
+        if IS_CBM then
+                -- CBM: o servidor valida a reacao e bane Ownership fora do alcance real (ban
+                -- "Code 505" observado com MechanicsModule:React a ~55 studs; Owner revertido
+                -- pelo servidor). No CBM a hitbox e so local: sem firetouchinterest, Reach e
+                -- Reach Ball viram visualizador/consulta. Fora do CBM o loop original segue igual.
+                return
         end
-end
--- Toca a bola pela hitbox quando ela está dentro do alcance (um loop por hitbox)
-local function updateReachPart(part, busyKey, center, box, char, root)''',
-    ),
-    (
-        "reach: CBM usa touchReach; fora do CBM mantem o loop original por body part",
-        '''                    for _, bodyPart in pairs(char:GetChildren()) do
-                        if bodyPart:IsA("BasePart") then
-                            pcall(firetouchinterest, bodyPart, hits[1], 0)
-                            pcall(firetouchinterest, bodyPart, hits[1], 1)
-                        end
-                    end''',
-        '''                    if IS_CBM then
-                        touchReach(char, hits[1])
-                    else
-                        for _, bodyPart in pairs(char:GetChildren()) do
-                            if bodyPart:IsA("BasePart") then
-                                pcall(firetouchinterest, bodyPart, hits[1], 0)
-                                pcall(firetouchinterest, bodyPart, hits[1], 1)
-                            end
-                        end
-                    end''',
+        if _G[busyKey] then
+            return
+        end
+        _G[busyKey] = true
+        task.spawn(function()
+            pcall(function()
+                local params = OverlapParams.new()''',
     ),
     (
         "reach: gate de ferramenta - CBM le PlayerScripts.Tools; fora do CBM mantem o gate original",
@@ -731,7 +671,7 @@ end
 local AutoLegGroup = Tabs.Character:AddRightGroupbox("Auto Leg")''',
     ),
     (
-        "Reach Ball: no CBM, MaxDist 0 usa o Size como alcance; fora do CBM mantem o getBallReach original",
+        "Reach Ball: no CBM o alcance segue o Reach do corpo (getReachBox/getReachCenter)",
         '''        local c = ballReachConfig
         if c.MaxDist > 0 and (ball.Position - root.Position).Magnitude > c.MaxDist then
             return nil
@@ -740,28 +680,44 @@ local AutoLegGroup = Tabs.Character:AddRightGroupbox("Auto Leg")''',
         return CFrame.new(ball.Position) * CFrame.new(c.OffsetX, c.OffsetY, c.OffsetZ), box''',
         '''        local c = ballReachConfig
         local box = c.CustomSize and Vector3.new(c.SizeX, c.SizeY, c.SizeZ) or Vector3.new(c.Size, c.Size + 1, c.Size)
-        if c.MaxDist > 0 then
-            if (ball.Position - root.Position).Magnitude > c.MaxDist then
+        if IS_CBM then
+                -- CBM: o Reach Ball usa o mesmo alcance do Reach do corpo (getReachBox/getReachCenter:
+                -- Size, tamanho personalizado, Comp Reach, Infinite e offsets). Antes a caixa ficava
+                -- centrada na bola, entao com MaxDist 0 (padrao) qualquer bola do mapa entrava; com
+                -- o Reach pequeno a bola so e pega de perto. MaxDist > 0 continua como limite extra.
+                local bodyBox = getReachBox(root.Position)
+                local bodyCenter = getReachCenter(root)
+                local half = bodyBox * 0.5
+                local r = math.max(ball.Size.X, ball.Size.Y, ball.Size.Z) * 0.5
+                local rel = bodyCenter:PointToObjectSpace(ball.Position)
+                if math.abs(rel.X) > half.X + r or math.abs(rel.Y) > half.Y + r or math.abs(rel.Z) > half.Z + r then
+                        return nil
+                end
+        end
+        if c.MaxDist > 0 and (ball.Position - root.Position).Magnitude > c.MaxDist then
                 return nil
-            end
-        elseif IS_CBM then
-            -- CBM: a hitbox do Reach Ball fica centrada na bola, entao a bola sempre cai dentro dela
-            -- e o toque saia de qualquer distancia do mapa (MaxDist 0 = sem limite). Sem MaxDist o
-            -- Size passa a ser o alcance: a bola precisa estar dentro da caixa ao redor do corpo.
-            -- Fora do CBM vale o original: MaxDist 0 = sem limite.
-            local half = box * 0.5
-            local r = math.max(ball.Size.X, ball.Size.Y, ball.Size.Z) * 0.5
-            local rel = root.CFrame:PointToObjectSpace(ball.Position)
-            if math.abs(rel.X) > half.X + r or math.abs(rel.Y) > half.Y + r or math.abs(rel.Z) > half.Z + r then
-                return nil
-            end
         end
         return CFrame.new(ball.Position) * CFrame.new(c.OffsetX, c.OffsetY, c.OffsetZ), box''',
     ),
     (
         "Reach Ball: tooltip do MaxDist coerente com o limite do CBM",
         '(0 = sem limite)',
-        '(0 = " .. (IS_CBM and "usa o Size como alcance" or "sem limite") .. ")',
+        '(0 = " .. (IS_CBM and "segue o Reach do corpo" or "sem limite") .. ")',
+    ),
+    (
+        "Reach Ball: tooltip do Master Toggle no CBM",
+        'BallReachGroup:AddToggle("BallReachToggle", { Text = "Master Toggle", Default = false, Tooltip = "Hitbox em cima da bola mais próxima (independente do Reach do corpo)", Callback = function(p_on)',
+        'BallReachGroup:AddToggle("BallReachToggle", { Text = "Master Toggle", Default = false, Tooltip = if IS_CBM then "Hitbox na bola mais próxima; no CBM so ativa com a bola dentro do Reach do corpo (visual, sem toque)" else "Hitbox em cima da bola mais próxima (independente do Reach do corpo)", Callback = function(p_on)',
+    ),
+    (
+        "Reach: rotulo do Master Toggle e descricoes das abas no CBM (so visual)",
+        'ReachGroup:AddToggle("ReachMasterToggle", { Text = "Master Toggle", Default = true, Callback = function(p10_v1)',
+        'ReachGroup:AddToggle("ReachMasterToggle", { Text = if IS_CBM then "Master Toggle (so visual no CBM)" else "Master Toggle", Default = true, Callback = function(p10_v1)',
+    ),
+    (
+        "Reach: GROUP_DESC das abas Reach / Reach Ball no CBM",
+        '    Bigfoot = "Reach settings", ["Reach Ball"] = "Hitbox on the ball",',
+        '    Bigfoot = IS_CBM and "Reach settings (CBM: visual only, hits are server-checked)" or "Reach settings", ["Reach Ball"] = IS_CBM and "Ball hitbox inside body Reach (CBM: visual)" or "Hitbox on the ball",',
     ),
     (
         "Autoguard: no CBM a tecla nasce None (fora do CBM mantem LeftAlt original)",

@@ -866,11 +866,11 @@ PATCHES = [
     ),
     (
         "EMF: Reach (Bigfoot) nasce desligado no [EMF] Futsal; CBM/outros continuam true",
-        'ReachGroup:AddToggle("ReachMasterToggle", { Text = "Master Toggle", Default = true, Callback = function(p10_v1)',
+        'ReachGroup:AddToggle("ReachMasterToggle", { Text = if IS_CBM then "Master Toggle (so visual no CBM)" else "Master Toggle", Default = true, Callback = function(p10_v1)',
         "-- EMF: no [EMF] Futsal o getBalls() tambem enxerga a bola EMF, entao o Reach\n"
         "-- (firetouchinterest) nasce desligado para nao forcar toque na bola sem pedir;\n"
         "-- no CBM e nos outros jogos o default continua true (not IS_EMF == true).\n"
-        'ReachGroup:AddToggle("ReachMasterToggle", { Text = "Master Toggle", Default = not IS_EMF, Callback = function(p10_v1)',
+        'ReachGroup:AddToggle("ReachMasterToggle", { Text = if IS_CBM then "Master Toggle (so visual no CBM)" else "Master Toggle", Default = not IS_EMF, Callback = function(p10_v1)',
     ),
     (
         "EMF: reachConfig.MasterToggle (dado real do loop) desligado no [EMF] Futsal",

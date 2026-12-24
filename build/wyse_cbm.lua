@@ -2900,7 +2900,7 @@ end
 -- Options[idx] / Toggles[idx] mantem .Value, :SetValue(), :OnChanged() como no Obsidian.
 --------------------------------------------------------------------------------
 local GROUP_DESC = {
-    Bigfoot = "Reach settings", ["Reach Ball"] = "Hitbox on the ball", Visualizer = "Reach hitbox preview", ["Ball ESP"] = "Highlight the ball", ["Ball Trail"] = "Trail behind the ball", ["Ball Predict"] = "Predicted ball trajectory", ["Curve Detector"] = "Ball spin and curve direction",
+    Bigfoot = IS_CBM and "Reach settings (CBM: visual only, hits are server-checked)" or "Reach settings", ["Reach Ball"] = IS_CBM and "Ball hitbox inside body Reach (CBM: visual)" or "Hitbox on the ball", Visualizer = "Reach hitbox preview", ["Ball ESP"] = "Highlight the ball", ["Ball Trail"] = "Trail behind the ball", ["Ball Predict"] = "Predicted ball trajectory", ["Curve Detector"] = "Ball spin and curve direction",
     Humanoid = "Walk speed", Movement = "Jump and fly", Autoguard = "Follow and predict", Boosters = "Performance",
     ["Auto Leg"] = "Switch foot by ball side", Environment = "World and players", ["Char Skin"] = "Copy a player look", Skybox = "Custom sky and preview",
     Character = "Quick actions", Utility = "Misc tools", Menu = "Interface options",
@@ -3848,7 +3848,7 @@ Tabs.Character = Window:AddTab("Player", "user")
 Tabs.Visuals = Window:AddTab("Visuals", "eye")
 Tabs.Config = Window:AddTab("Settings", "settings")
 ReachGroup = Tabs.Reach:AddLeftGroupbox("Bigfoot")
-ReachGroup:AddToggle("ReachMasterToggle", { Text = "Master Toggle", Default = true, Callback = function(p10_v1)
+ReachGroup:AddToggle("ReachMasterToggle", { Text = if IS_CBM then "Master Toggle (so visual no CBM)" else "Master Toggle", Default = true, Callback = function(p10_v1)
         reachConfig.MasterToggle = p10_v1
         do return end
     end }):AddKeyPicker("ReachMasterKeybind", { Default = "None", Text = "Reach Toggle", SyncToggleState = true, Mode = "Toggle" })
@@ -3907,10 +3907,10 @@ VisualizerGroup:AddToggle("VisualizerPulse", { Text = "Pulso suave", Default = t
         visConfig.Pulse = p_on
     end })
 local BallReachGroup = Tabs.ReachBall:AddLeftGroupbox("Reach Ball")
-BallReachGroup:AddToggle("BallReachToggle", { Text = "Master Toggle", Default = false, Tooltip = "Hitbox em cima da bola mais próxima (independente do Reach do corpo)", Callback = function(p_on)
+BallReachGroup:AddToggle("BallReachToggle", { Text = "Master Toggle", Default = false, Tooltip = if IS_CBM then "Hitbox na bola mais próxima; no CBM so ativa com a bola dentro do Reach do corpo (visual, sem toque)" else "Hitbox em cima da bola mais próxima (independente do Reach do corpo)", Callback = function(p_on)
         ballReachConfig.MasterToggle = p_on
     end }):AddKeyPicker("BallReachKeybind", { Default = "None", Text = "Reach Ball Toggle", SyncToggleState = true, Mode = "Hold" })
-BallReachGroup:AddSlider("BallReachMaxDist", { Text = "Distância máx. da bola", Default = 0, Min = 0, Max = 300, Rounding = 0, Tooltip = "Só ativa se a bola estiver até essa distância de você (0 = " .. (IS_CBM and "usa o Size como alcance" or "sem limite") .. ")", Callback = function(p_v)
+BallReachGroup:AddSlider("BallReachMaxDist", { Text = "Distância máx. da bola", Default = 0, Min = 0, Max = 300, Rounding = 0, Tooltip = "Só ativa se a bola estiver até essa distância de você (0 = " .. (IS_CBM and "segue o Reach do corpo" or "sem limite") .. ")", Callback = function(p_v)
         ballReachConfig.MaxDist = p_v
     end })
 BallReachGroup:AddSlider("BallReachSize", { Text = "Size", Default = 6, Min = 0, Max = 200, Rounding = 1, Callback = function(p_v)
@@ -7108,21 +7108,22 @@ local getBallReach = function(root)
         end
         local c = ballReachConfig
         local box = c.CustomSize and Vector3.new(c.SizeX, c.SizeY, c.SizeZ) or Vector3.new(c.Size, c.Size + 1, c.Size)
-        if c.MaxDist > 0 then
-            if (ball.Position - root.Position).Magnitude > c.MaxDist then
+        if IS_CBM then
+                -- CBM: o Reach Ball usa o mesmo alcance do Reach do corpo (getReachBox/getReachCenter:
+                -- Size, tamanho personalizado, Comp Reach, Infinite e offsets). Antes a caixa ficava
+                -- centrada na bola, entao com MaxDist 0 (padrao) qualquer bola do mapa entrava; com
+                -- o Reach pequeno a bola so e pega de perto. MaxDist > 0 continua como limite extra.
+                local bodyBox = getReachBox(root.Position)
+                local bodyCenter = getReachCenter(root)
+                local half = bodyBox * 0.5
+                local r = math.max(ball.Size.X, ball.Size.Y, ball.Size.Z) * 0.5
+                local rel = bodyCenter:PointToObjectSpace(ball.Position)
+                if math.abs(rel.X) > half.X + r or math.abs(rel.Y) > half.Y + r or math.abs(rel.Z) > half.Z + r then
+                        return nil
+                end
+        end
+        if c.MaxDist > 0 and (ball.Position - root.Position).Magnitude > c.MaxDist then
                 return nil
-            end
-        elseif IS_CBM then
-            -- CBM: a hitbox do Reach Ball fica centrada na bola, entao a bola sempre cai dentro dela
-            -- e o toque saia de qualquer distancia do mapa (MaxDist 0 = sem limite). Sem MaxDist o
-            -- Size passa a ser o alcance: a bola precisa estar dentro da caixa ao redor do corpo.
-            -- Fora do CBM vale o original: MaxDist 0 = sem limite.
-            local half = box * 0.5
-            local r = math.max(ball.Size.X, ball.Size.Y, ball.Size.Z) * 0.5
-            local rel = root.CFrame:PointToObjectSpace(ball.Position)
-            if math.abs(rel.X) > half.X + r or math.abs(rel.Y) > half.Y + r or math.abs(rel.Z) > half.Z + r then
-                return nil
-            end
         end
         return CFrame.new(ball.Position) * CFrame.new(c.OffsetX, c.OffsetY, c.OffsetZ), box
     end
@@ -7166,65 +7167,7 @@ local function makeVisual(name)
     end
 local BallReachPart = makeHitPart("WyseBallReach")
 local BallVisualizerPart, BallVisualizerOutline = makeVisual("WyseBallVisualizer")
--- CBM (so com IS_CBM): o guard anterior (REACH_GAP_MAX) cortava o alcance em ~3 studs e descartava
--- todo toque com a bola fora dos pes. O toque em si so e denunciado pelo watcher de membros do
--- IntegrityController (WatchedLimbs: uma conexao Touched por membro, aberta no spawn pelo actor;
--- manda "Gap"/"Rate"/"Contact" via ClientCheck). silenceWatch() desliga essas conexoes: a do actor
--- vem com Function == nil, a hitbox Lua local das ferramentas expoe Function != nil e segue intacta.
--- Fora do CBM nada disso roda: silenceWatch retorna na hora e updateReachPart usa o loop original.
-local REACH_LIMBS = { "Right Leg", "Left Leg", "Right Arm", "Left Arm", "Torso", "Head" }
-local REACH_LIMB_INTERVAL = 0.08
-local limbTouchAt = setmetatable({}, { __mode = "k" })
-if IS_CBM then
-        -- O flag de ocupado mora em _G e sobrevive ao reload: se a instancia anterior for morta
-        -- durante o task.wait(0.05), ele fica true e updateReachPart nunca mais dispara o toque.
-        _G.__Wyse_REACH_BUSY = false
-        _G.__Wyse_BALLREACH_BUSY = false
-end
-local function silenceWatch()
-        if not IS_CBM then return end
-        if type(getconnections) ~= "function" then return end
-        local char = LocalPlayer.Character
-        if not char then return end
-        for _, name in ipairs(REACH_LIMBS) do
-                local limb = char:FindFirstChild(name)
-                if limb and limb:IsA("BasePart") then
-                        local ok, list = pcall(getconnections, limb.Touched)
-                        if ok and type(list) == "table" then
-                                for _, c in ipairs(list) do
-                                        if c.Enabled and (c.Function == nil or c.LuaConnection == false) then
-                                                pcall(function() c:Disable() end)
-                                        end
-                                end
-                        end
-                end
-        end
-end
-if IS_CBM then
-        LocalPlayer.CharacterAdded:Connect(function()
-                silenceWatch()
-                task.wait(0.05)
-                silenceWatch()
-        end)
-        task.spawn(function()
-                while alive do
-                        silenceWatch()
-                        task.wait(0.2)
-                end
-        end)
-end
-local function touchReach(char, target)
-        local now = os.clock()
-        for _, name in ipairs(REACH_LIMBS) do
-                local limb = char:FindFirstChild(name)
-                if limb and limb:IsA("BasePart") and now - (limbTouchAt[limb] or 0) >= REACH_LIMB_INTERVAL then
-                        limbTouchAt[limb] = now
-                        pcall(firetouchinterest, limb, target, 0)
-                        pcall(firetouchinterest, limb, target, 1)
-                end
-        end
-end
--- Toca a bola pela hitbox quando ela está dentro do alcance (um loop por hitbox)
+-- Toca a bola com o corpo todo quando ela está dentro da hitbox (um loop por hitbox)
 local function updateReachPart(part, busyKey, center, box, char, root)
         if not center then
             part.Size = Vector3.new(0, 0, 0)
@@ -7234,6 +7177,13 @@ local function updateReachPart(part, busyKey, center, box, char, root)
         end
         part.Size = box
         part.CFrame = center
+        if IS_CBM then
+                -- CBM: o servidor valida a reacao e bane Ownership fora do alcance real (ban
+                -- "Code 505" observado com MechanicsModule:React a ~55 studs; Owner revertido
+                -- pelo servidor). No CBM a hitbox e so local: sem firetouchinterest, Reach e
+                -- Reach Ball viram visualizador/consulta. Fora do CBM o loop original segue igual.
+                return
+        end
         if _G[busyKey] then
             return
         end
@@ -7248,14 +7198,10 @@ local function updateReachPart(part, busyKey, center, box, char, root)
                     table.sort(hits, function(x, y)
                         return (x.Position - root.Position).Magnitude < (y.Position - root.Position).Magnitude
                     end)
-                    if IS_CBM then
-                        touchReach(char, hits[1])
-                    else
-                        for _, bodyPart in pairs(char:GetChildren()) do
-                            if bodyPart:IsA("BasePart") then
-                                pcall(firetouchinterest, bodyPart, hits[1], 0)
-                                pcall(firetouchinterest, bodyPart, hits[1], 1)
-                            end
+                    for _, bodyPart in pairs(char:GetChildren()) do
+                        if bodyPart:IsA("BasePart") then
+                            pcall(firetouchinterest, bodyPart, hits[1], 0)
+                            pcall(firetouchinterest, bodyPart, hits[1], 1)
                         end
                     end
                 end

@@ -256,6 +256,7 @@ local function startGuide(ball, bodyVelocity, goal, cornerX)
         arc = arc,
         speed = cruise,
         mover = mover,
+        kicker = LocalPlayer.Character,
         started = os.clock(),
         done = false,
     }
@@ -285,9 +286,20 @@ local function startGuide(ball, bodyVelocity, goal, cornerX)
             return
         end
         local model = hit:FindFirstAncestorOfClass("Model")
-        if model and model:FindFirstChildOfClass("Humanoid") then
-            stopGuide(g, "player")
+        if not (model and model:FindFirstChildOfClass("Humanoid")) then
+            return
         end
+        -- Shoot chama React de dentro do Touched da perna (RL/LL.Touched): no
+        -- inicio do guia a bola esta encostada no proprio chutador. Ignora o
+        -- chutador e o personagem local; nos primeiros 0.12 s ignora qualquer
+        -- pessoa (contato residual do chute), depois so outro jogador para o guia.
+        if model == g.kicker or model == LocalPlayer.Character then
+            return
+        end
+        if os.clock() - g.started < 0.12 then
+            return
+        end
+        stopGuide(g, "player")
     end)
 
     log(string.format(

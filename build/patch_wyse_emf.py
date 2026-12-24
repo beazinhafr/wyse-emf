@@ -278,6 +278,7 @@ local EMFModule = (function()
             arc = arc,
             speed = cruise,
             mover = mover,
+            kicker = emfLP.Character,
             started = os.clock(),
             done = false,
         }
@@ -308,9 +309,20 @@ local EMFModule = (function()
                 return
             end
             local model = hit:FindFirstAncestorOfClass("Model")
-            if model and model:FindFirstChildOfClass("Humanoid") then
-                stopGuide(g, "jogador")
+            if not (model and model:FindFirstChildOfClass("Humanoid")) then
+                return
             end
+            -- Shoot chama React de dentro do Touched da perna (RL/LL.Touched): no
+            -- inicio do guia a bola esta encostada no proprio chutador. Ignora o
+            -- chutador e o personagem local; nos primeiros 0.12 s ignora qualquer
+            -- pessoa (contato residual do chute), depois so outro jogador para o guia.
+            if model == g.kicker or model == emfLP.Character then
+                return
+            end
+            if os.clock() - g.started < 0.12 then
+                return
+            end
+            stopGuide(g, "jogador")
         end)
 
         emfLog(string.format(

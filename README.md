@@ -2,8 +2,8 @@
 
 Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado até o gol escolhido, tipo míssil) embutida.
 
-- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal, 343.659 bytes)
-- `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 16.055 bytes)
+- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal, 352.793 bytes)
+- `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 24.001 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → `wyse_emf.lua` local do Workspace; 8.731 bytes)
 
 ## Estrutura
@@ -50,6 +50,7 @@ Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no v
   - **Arco (sobe e desce no meio)**: 0–8 studs de altura extra no meio do voo (padrão 0 = reta inclinada do chute até o alvo).
   - **Potência** (0,5–5,0×): multiplica a velocidade de cruzeiro base de 120 studs/s; **Velocidade máx** (60–600) é o teto (acima de ~600 studs/s a bola pode atravessar a rede). O guia **não freia**: a bola cruza o plano do gol na velocidade de cruzeiro cheia (tipo bala de sniper) e o mover é destruído ao cruzar o plano do gol/net, tocar `Post`/`Net`/`NetGuard`/`Wall`, perder controle da bola, em 6 s ou com o Silent Aim desligado.
   - **Curva** (0–30 studs): desvio lateral máximo no meio do voo (0 nas pontas, `bend` em s=0,5, 0 no alvo — a bola ainda fecha no gol); toggle de lado.
+  - **Trajetória da bola** (`EMF Trajetorias` → `Trajetoria da bola`): `Normal` (míssil reto/curvo de sempre), `Slingshot` (vai fundo na área perto do gol, puxa para trás e volta), `Boomerang` (chuta para trás subindo quase até o teto — ápice ~70 studs, 2–3 studs abaixo das vigas do telhado — e volta com tudo para o gol escolhido), `Helice` (espiral de 3 voltas; o raio acompanha a velocidade: 6 studs a 120, ~22 a 600), `Zigue-zague` (2 ondas laterais de 14 studs) e `Pulos` (3 saltos de 7 studs). Nos modos trick o guia persegue o ponto da curva amostrada mais próximo da bola (193 pontos, lookahead ~1 frame) em vez do relógio de voo, e o plano do gol só encerra o guia depois de 85% da curva. O `Arco` soma altura nos modos com `sin(pi*u)` e a `Curva` soma metade do desvio lateral nos modos Catmull-Rom (Slingshot/Boomerang) e vira desvio lateral total no `Pulos`.
   - O guia para ao tocar `Post`/`Net`/`NetGuard`/`Wall`, em jogador, ao perder controle da bola, em 6 s ou com o Silent Aim desligado. Contato com o próprio chutador (o `Shoot` chama `React` de dentro do `Touched` da perna, então a bola começa o guia encostada no jogador local) e com o personagem local é ignorado, e nos primeiros 0,12 s qualquer contato humano é ignorado — antes disso o `ball.Touched` matava o guia no mesmo contato do chute e a bola só saía com o empurrão raso inicial.
 - No **[CBM] HUB** (`GameId 5449948450`) tudo do CBM funciona como antes; a aba EMF não é criada.
 - Em qualquer outro jogo o Wyse abre sem a aba EMF e sem hook.
@@ -111,7 +112,7 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 
 | arquivo | bytes | sha256 (16 primeiros) |
 |---|---|---|
-| `dist/wyse_emf.lua` | 343659 | `f5500cac85bdbc67` |
-| `dist/emf_pitch_assist.lua` | 16055 | `be0a3e0d9eb2b94b` |
+| `dist/wyse_emf.lua` | 352793 | `ed3d7cdfb4d774e1` |
+| `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
 | `build/wyse_cbm.lua` | 321567 | `8a81e3d27f485eb9` |
 | `loader.luau` | 8731 | gerado por `build/make_loader.py` |

@@ -2,7 +2,7 @@
 
 Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado até o gol escolhido, tipo míssil) embutida.
 
-- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal + lista PRS no Char Skin, 394.385 bytes)
+- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal + lista PRS no Char Skin, 404.325 bytes)
 - `dist/wyse_cbm.lua` — build do CBM (Wyse + HUB CBM + Char Skin/lista PRS, sem a aba EMF, 363.159 bytes)
 - `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 24.001 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → `wyse_emf.lua` local do Workspace; 8.731 bytes)
@@ -63,9 +63,26 @@ Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no v
   - **Curva** (0–30 studs): desvio lateral máximo no meio do voo (0 nas pontas, `bend` em s=0,5, 0 no alvo — a bola ainda fecha no gol); toggle de lado.
   - **Trajetória da bola** (`EMF Trajetorias` → `Trajetoria da bola`): `Normal` (míssil reto/curvo de sempre), `Slingshot` (vai fundo na área perto do gol, puxa para trás e volta), `Boomerang` (chuta para trás subindo quase até o teto — ápice ~70 studs, 2–3 studs abaixo das vigas do telhado — e volta com tudo para o gol escolhido), `Helice` (espiral de 3 voltas; o raio acompanha a velocidade: 6 studs a 120, ~22 a 600), `Zigue-zague` (2 ondas laterais de 14 studs) e `Pulos` (3 saltos de 7 studs). Nos modos trick o guia persegue o ponto da curva amostrada mais próximo da bola (193 pontos, lookahead ~1 frame) em vez do relógio de voo, e o plano do gol só encerra o guia depois de 85% da curva. O `Arco` soma altura nos modos com `sin(pi*u)` e a `Curva` soma metade do desvio lateral nos modos Catmull-Rom (Slingshot/Boomerang) e vira desvio lateral total no `Pulos`.
   - O guia para ao tocar `Post`/`Net`/`NetGuard`/`Wall`, em jogador, ao perder controle da bola, em 6 s ou com o Silent Aim desligado. Contato com o próprio chutador (o `Shoot` chama `React` de dentro do `Touched` da perna, então a bola começa o guia encostada no jogador local) e com o personagem local é ignorado, e nos primeiros 0,12 s qualquer contato humano é ignorado — antes disso o `ball.Touched` matava o guia no mesmo contato do chute e a bola só saía com o empurrão raso inicial.
+- **Anti-Tackle (G)** (`EMF Anti-Tackle (G)` → `Anti-push`, `Anti-slow`, `Anti-ankle`, todos default on): corta no cliente os três efeitos do Tackle que chegam por `EMF_Gameplay.OnClientEvent` (`Pushed`/`Slow`/`Ankle`) e trava o `AnkleModule` (`Should=false`, `Humillate=noop`). Ver seção "Anti-Tackle no EMF (v1.2.8)".
 - No **[CBM] HUB** (`GameId 5449948450`) tudo do CBM funciona como antes, exceto Reach/Reach Ball, que viraram só locais (ver seção "Reach no CBM"); a aba EMF não é criada.
 - Em qualquer outro jogo o Wyse abre sem a aba EMF e sem hook.
 - `_G.Wyse.unload()` desliga e restaura o `ToolManagment.React` original.
+
+## Anti-Tackle no EMF (v1.2.8)
+
+Grupo **EMF Anti-Tackle (G)** na aba EMF. Quando o adversario acerta o Tackle (G), o servidor nao cria mover no seu boneco — manda `EMF_Gameplay:FireClient(vitima, ...)` e o `EMF_GameplayClient` do jogo aplica tudo no cliente (`decomp2/EMF_GameplayClient.txt:105-145`):
+
+- `Pushed` → `BodyVelocity` `EMF_Pushed` no `HumanoidRootPart` (`MaxForce 40000,0,40000`, `Velocity = direcao * 14`, `Debris 0.22 s`).
+- `Slow` → `WalkSpeed` cai para `19 * fator` (fator 0.2–1) por 0.1–4 s, com rampa de volta.
+- `Ankle` → `require(Backpack.AnkleModule):Humillate()` (o jogador cai).
+
+O anti-tackle neutraliza os tres no cliente, sem mandar nada ao servidor e sem criar instancia/mover no personagem:
+
+- **Anti-push** (`AntiPush`, default on): filtra o evento `Pushed` no `EMF_Gameplay.OnClientEvent` (troca cada conexao do jogo por uma guarda que so repassa o que nao esta bloqueado) e, como fallback que nao depende de `getconnections`, um `ChildAdded` no `HumanoidRootPart` destroi o `EMF_Pushed` no instante em que o script do jogo faz `Parent = HRP` — antes do proximo passo de fisica.
+- **Anti-slow** (`AntiSlow`, default on): filtra o evento `Slow` pelo mesmo caminho (depende de `getconnections` no executor; sem ele so avisa no log).
+- **Anti-ankle** (`AntiAnkle`, default on): filtra o evento `Ankle` e trava o `AnkleModule` do Backpack — `Should() = false` (o `Shoot` chama `v2:Should(n)` durante o chute e, se true, faz `v3 = false; Kick = false; v2:Humillate()`, cancelando o chute — `Shoot_Shoot.txt:285-291`) e `Humillate() = no-op`. Funciona mesmo sem `getconnections`, porque o `ankle()` do `EMF_GameplayClient` chama `Humillate()` do modulo.
+- Loop de 0.25 s reinstala o filtro se o script do jogo reconectar (respawn), re-gancha o HRP da nova personagem e pega o `AnkleModule` da vez. `unload`/`stop` desconecta as guardas, devolve as conexoes originais e restaura `Should`/`Humillate`.
+- Nao cria mover no corpo: `EMF_CharacterIntegrity` (mover esquecido > 4 s, FlyFix) e `EMF_AuditChecks`/`LOL_Client` (mover novo no personagem → `Exploit:FireServer("Inside", ...)`) ficam de fora por construcao.
 
 ## Reach no CBM (v1.2.7)
 
@@ -144,10 +161,10 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 
 | arquivo | bytes | sha256 (16 primeiros) |
 |---|---|---|
-| `dist/wyse_emf.lua` | 394385 | `15197f21cbb2be12` |
+| `dist/wyse_emf.lua` | 404325 | `0daf8b3cb93ef19b` |
 | `dist/wyse_cbm.lua` | 363159 | `01247b4c8341a27b` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
 | `build/wyse_cbm.lua` | 363159 | `01247b4c8341a27b` |
-| `build/wyse_emf.lua` | 394385 | `15197f21cbb2be12` |
+| `build/wyse_emf.lua` | 404325 | `0daf8b3cb93ef19b` |
 | `build/script mps.txt` | 344700 | `9ab75e2c0cccbd6d` |
 | `loader.luau` | 8731 | gerado por `build/make_loader.py` |

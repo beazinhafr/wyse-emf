@@ -45,6 +45,14 @@ local EMFModule = (function()
         CurveRight = true,
         Trajectory = "Normal", -- "Normal" | "Slingshot" | "Boomerang" | "Helice" | "Zigue-zague" | "Pulos"
         Verbose = true,
+        -- Anti-Tackle (G): efeitos que o servidor manda no cliente quando o
+        -- adversario acerta o Tackle (EMF_GameplayClient.txt:105-145):
+        --   "Pushed" -> BodyVelocity EMF_Pushed 14 studs/s no HRP por 0.22 s
+        --   "Slow"   -> WalkSpeed cai para 19*fator por 0.1-4 s
+        --   "Ankle"  -> AnkleModule:Humillate() (o boneco cai)
+        AntiPush = true,
+        AntiSlow = true,
+        AntiAnkle = true,
     }
 
     local emfPlayers = game:GetService("Players")
@@ -633,8 +641,242 @@ local EMFModule = (function()
         return true
     end
 
+    -- ---------- [EMF Anti-Tackle (G)] ----------------------------------------
+    -- O tackle do adversario nao cria mover no seu boneco: o servidor manda
+    -- EMF_Gameplay:FireClient(vitima, "Pushed"|"Slow"|"Ankle") e o script do jogo
+    -- (decomp2/EMF_GameplayClient.txt:105-145) aplica no cliente:
+    --   "Pushed" = BodyVelocity "EMF_Pushed" (14 studs/s, 0.22 s) no HRP;
+    --   "Slow"   = WalkSpeed caindo para 19*fator por ate 4 s;
+    --   "Ankle"  = AnkleModule:Humillate() (o jogador cai).
+    -- Tudo isso e client-side, entao da para cortar aqui sem mandar nada ao
+    -- servidor e sem criar mover no personagem (o EMF_CharacterIntegrity e o
+    -- EMF_AuditChecks vigiam mover novo no corpo e reportam "Inside").
+    local emfRS = game:GetService("ReplicatedStorage")
+    local antState = {
+        signal = nil,
+        ours = setmetatable({}, { __mode = "k" }),
+        wrapped = {},
+        noGetConns = false,
+        hrpChar = nil,
+        hrpConn = nil,
+    }
+    -- [tabela do AnkleModule] = { should, humillate, on }
+    local ankleHooks = setmetatable({}, { __mode = "k" })
+
+    local function antiBlocked(name)
+        if name == "Pushed" then
+            return emfConfig.AntiPush == true
+        elseif name == "Slow" then
+            return emfConfig.AntiSlow == true
+        elseif name == "Ankle" then
+            return emfConfig.AntiAnkle == true
+        end
+        return false
+    end
+
+    -- troca a conexao do jogo por uma guarda que so repassa o evento quando o
+    -- efeito nao esta bloqueado (o handler original continua sendo chamado)
+    local function wrapConn(signal, conn, orig)
+        local guard = function(...)
+            local first = ...
+            if antiBlocked(first) then
+                return
+            end
+            return orig(...)
+        end
+        antState.ours[guard] = true
+        local okDisc = pcall(function()
+            conn:Disconnect()
+        end)
+        if not okDisc then
+            return false
+        end
+        local okConn, guardConn = pcall(function()
+            return signal:Connect(guard)
+        end)
+        if not okConn then
+            return false
+        end
+        table.insert(antState.wrapped, { signal = signal, orig = orig, guard = guardConn })
+        return true
+    end
+
+    local function ensureEventFilter()
+        local gc = getconnections
+        if type(gc) ~= "function" then
+            if not antState.noGetConns then
+                antState.noGetConns = true
+                emfLog("anti-tackle: getconnections ausente (anti-slow so no fallback)")
+            end
+            return false
+        end
+        local signal = antState.signal
+        if not signal then
+            local ev = emfRS:FindFirstChild("EMF_Gameplay")
+            if not ev then
+                return false
+            end
+            signal = ev.OnClientEvent
+            antState.signal = signal
+        end
+        local ok, list = pcall(gc, signal)
+        if not ok or type(list) ~= "table" then
+            return false
+        end
+        local changed = false
+        for _, conn in ipairs(list) do
+            local okFn, fn = pcall(function()
+                return conn.Function
+            end)
+            local okAlive, aliveC = pcall(function()
+                return conn.Connected
+            end)
+            if
+                okFn
+                and type(fn) == "function"
+                and okAlive
+                and aliveC ~= false
+                and not antState.ours[fn]
+            then
+                if wrapConn(signal, conn, fn) then
+                    changed = true
+                end
+            end
+        end
+        if changed then
+            emfLog("anti-tackle: EMF_Gameplay.OnClientEvent filtrado")
+        end
+        return true
+    end
+
+    local function unwrapAll()
+        for _, w in ipairs(antState.wrapped) do
+            pcall(function()
+                w.guard:Disconnect()
+            end)
+            pcall(function()
+                w.signal:Connect(w.orig)
+            end)
+        end
+        antState.wrapped = {}
+        antState.ours = setmetatable({}, { __mode = "k" })
+    end
+
+    -- fallback que nao depende de getconnections: mata o EMF_Pushed no
+    -- ChildAdded do HRP, que dispara antes do proximo passo de fisica
+    local function installHrpGuard()
+        local chr = emfLP.Character
+        if not chr then
+            return
+        end
+        local hrp = chr:FindFirstChild("HumanoidRootPart")
+        if not hrp then
+            return
+        end
+        if chr == antState.hrpChar then
+            local left = hrp:FindFirstChild("EMF_Pushed")
+            if left and emfConfig.AntiPush then
+                left:Destroy()
+            end
+            return
+        end
+        if antState.hrpConn then
+            antState.hrpConn:Disconnect()
+            antState.hrpConn = nil
+        end
+        antState.hrpChar = chr
+        antState.hrpConn = hrp.ChildAdded:Connect(function(child)
+            if emfConfig.AntiPush and child.Name == "EMF_Pushed" and child:IsA("BodyVelocity") then
+                child:Destroy()
+                emfLog("anti-tackle: EMF_Pushed removido")
+            end
+        end)
+        emfLog("anti-tackle: guarda do EMF_Pushed instalada")
+    end
+
+    -- AnkleModule (Backpack): o Shoot chama v2:Should(n) durante o chute e, se
+    -- true, v3=false + Kick=false + Humillate() (Shoot_Shoot.txt:285-291); o
+    -- evento "Ankle" chama Humillate() direto (EMF_GameplayClient.txt:80-103).
+    -- Should=false mantem o chute vivo; Humillate=noop evita o tombo.
+    local function setAnkleHook(on)
+        local bp = emfLP:FindFirstChildOfClass("Backpack")
+        local mod = bp and bp:FindFirstChild("AnkleModule")
+        if not mod then
+            return false
+        end
+        local ok, m = pcall(require, mod)
+        if not ok or type(m) ~= "table" then
+            return false
+        end
+        local rec = ankleHooks[m]
+        if not rec then
+            if not on then
+                return false
+            end
+            rec = {
+                should = rawget(m, "Should"),
+                humillate = rawget(m, "Humillate"),
+                on = false,
+            }
+            ankleHooks[m] = rec
+        end
+        if rec.on == on then
+            return true
+        end
+        rec.on = on
+        if on then
+            m.Should = function(...)
+                return false
+            end
+            m.Humillate = function(...)
+                emfLog("anti-tackle: Humillate bloqueado")
+            end
+        else
+            m.Should = rec.should
+            m.Humillate = rec.humillate
+        end
+        emfLog("anti-tackle: AnkleModule " .. (if on then "travado (Should=false, Humillate=noop)" else "liberado"))
+        return true
+    end
+
+    -- loop curto: reinstala o filtro se o script do jogo reconectar (respawn),
+    -- troca o gancho quando a personagem nasce de novo e pega o AnkleModule da vez.
+    task.spawn(function()
+        while alive do
+            local ok, err = pcall(function()
+                installHrpGuard()
+                if emfConfig.AntiPush or emfConfig.AntiSlow or emfConfig.AntiAnkle then
+                    ensureEventFilter()
+                end
+                if emfConfig.AntiAnkle then
+                    setAnkleHook(true)
+                else
+                    setAnkleHook(false)
+                end
+            end)
+            if not ok then
+                emfLog("erro no anti-tackle: " .. tostring(err))
+            end
+            task.wait(0.25)
+        end
+    end)
+
     local function stopEMF()
         stopAllGuides("unload")
+        -- anti-tackle: solta os ganchos e devolve as conexoes originais do jogo
+        if antState.hrpConn then
+            antState.hrpConn:Disconnect()
+            antState.hrpConn = nil
+        end
+        antState.hrpChar = nil
+        unwrapAll()
+        for m, rec in pairs(ankleHooks) do
+            if rec.on then
+                m.Should = rec.should
+                m.Humillate = rec.humillate
+                rec.on = false
+            end
+        end
         local tm = lastTM
         if tm and tm.__emf_pitch_assist and type(tm.__emf_real_react) == "function" then
             tm.React = tm.__emf_real_react
@@ -724,6 +966,35 @@ local EMFModule = (function()
         Tooltip = "Altura do centro da bola no plano do gol; 2.2 = rasteiro, 9-11 = alto",
         Callback = function(v)
             emfConfig.AimY = v
+            do return end
+        end,
+    })
+
+    local antiGroup = Tabs.EMF:AddLeftGroupbox("EMF Anti-Tackle (G)")
+    antiGroup:AddToggle("EMFAntiPushToggle", {
+        Text = "Anti-push (tackle nao me empurra)",
+        Default = true,
+        Tooltip = "Corta o evento Pushed do EMF_Gameplay e mata o BodyVelocity EMF_Pushed (14 studs/s, 0.22 s) no HRP antes do passo de fisica",
+        Callback = function(on)
+            emfConfig.AntiPush = on
+            do return end
+        end,
+    })
+    antiGroup:AddToggle("EMFAntiSlowToggle", {
+        Text = "Anti-slow (nao perco velocidade)",
+        Default = true,
+        Tooltip = "Corta o evento Slow do EMF_Gameplay (WalkSpeed cai para 19*fator por ate 4 s); precisa de getconnections no executor",
+        Callback = function(on)
+            emfConfig.AntiSlow = on
+            do return end
+        end,
+    })
+    antiGroup:AddToggle("EMFAntiAnkleToggle", {
+        Text = "Anti-ankle (nao caio / chute nao cancela)",
+        Default = true,
+        Tooltip = "Trava o AnkleModule: Should() = false e Humillate() = nada; corta o evento Ankle do EMF_Gameplay",
+        Callback = function(on)
+            emfConfig.AntiAnkle = on
             do return end
         end,
     })

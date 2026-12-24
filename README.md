@@ -3,6 +3,7 @@
 Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado até o gol escolhido, tipo míssil) embutida.
 
 - `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal + lista PRS no Char Skin, 396.493 bytes)
+- `dist/wyse_cbm.lua` — build do CBM (Wyse + HUB CBM + Char Skin/lista PRS, sem a aba EMF, 365.267 bytes)
 - `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 24.001 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → `wyse_emf.lua` local do Workspace; 8.731 bytes)
 
@@ -12,7 +13,8 @@ Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado
 loader.luau                 loader remoto (gerado por build/make_loader.py)
 VERSION                     versão do build
 dist/
-  wyse_emf.lua              build final servido pelo loader
+  wyse_emf.lua              build final servido pelo loader (Wyse + CBM + EMF)
+  wyse_cbm.lua              build do CBM (Wyse + HUB CBM, sem aba EMF; mesmo Char Skin/PRS)
   emf_pitch_assist.lua      standalone
 build/
   script mps.txt            fonte base do Wyse
@@ -38,6 +40,12 @@ Ou o build direto:
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/beazinhafr/wyse-emf/main/dist/wyse_emf.lua"))()
+```
+
+Build do CBM (mesmo Wyse + HUB CBM + Char Skin/lista PRS, sem a aba EMF — funciona em qualquer jogo, e no universo do CBM `GameId 5449948450` é o mesmo código do build principal):
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/beazinhafr/wyse-emf/main/dist/wyse_cbm.lua"))()
 ```
 
 Evite o link direto do jsDelivr (`cdn.jsdelivr.net/gh/beazinhafr/wyse-emf@main/...`): ele guarda cache de `@main` por até 12 h e serviria build velho depois de um push; o loader já usa o raw primeiro justamente por isso.
@@ -77,6 +85,7 @@ Dentro de `build/` (os patchers leem e escrevem na própria pasta):
 ```
 python patch_wyse_cbm.py
 python patch_wyse_emf.py
+copy /Y wyse_cbm.lua ..\dist\wyse_cbm.lua
 copy /Y wyse_emf.lua ..\dist\wyse_emf.lua
 ```
 
@@ -127,6 +136,7 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 | arquivo | bytes | sha256 (16 primeiros) |
 |---|---|---|
 | `dist/wyse_emf.lua` | 396493 | `f2ba5fca8c53936f` |
+| `dist/wyse_cbm.lua` | 365267 | `32752191b043b8c8` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
 | `build/wyse_cbm.lua` | 365267 | `32752191b043b8c8` |
 | `build/script mps.txt` | 344700 | `9ab75e2c0cccbd6d` |

@@ -2,7 +2,7 @@
 
 Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado até o gol escolhido, tipo míssil) embutida.
 
-- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal + lista PRS no Char Skin, 393.254 bytes)
+- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal + lista PRS no Char Skin, 396.493 bytes)
 - `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 24.001 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → `wyse_emf.lua` local do Workspace; 8.731 bytes)
 
@@ -65,8 +65,9 @@ No grupo **Char Skin** (aba `Visuals`) o campo `Nome do jogador` continua aceita
 
 - `PRS_PLAYERS[classe][posicao] = { {username, roblox_id}, ... }` — 1060 jogadores (contas primárias, sem username-lixo). Classes: `X` (5), `S+` (3), `S` (18), `S-` (10), `A+` (10), `A` (47), `A-` (22), `B+` (22), `B` (251), `B-` (69), `C+` (37), `C` (251), `C-` (53), `D` (153) e sem classe (109). Posições: `GK` (43), `DEF` (219), `MID` (209), `FWD` (99) e sem posição (490 — o site não tem registro de posição para esses).
 - A classe vem da convocatória S17 (`s17_squads[].players[].cls`, que tem X e S+) quando existe; senão do `rank` do diretório de jogadores do site. A posição segue a mesma ordem do site: `POS_OVERRIDE` → `position`/`pos`/`positions`/`pos_by_team` → última rating com `pos`, normalizada para GK/DEF/MID/FWD.
-- Controles no grupo: `Lista PRS - classe` (Todas + X, S+, S, S-, A+, A, A-, B+, B, B-, C+, C, C-, D, Sem classe), `Lista PRS - posicao` (Todas, GK, DEF, MID, FWD, Sem pos), `Lista PRS - jogador` (12 por página, ordenado por classe de X a D e depois por nome; cada item aparece como `nome  [CLASSE POS]`) e os botões `Lista PRS - pagina anterior` / `Lista PRS - proxima pagina`.
-- Escolher um jogador preenche o `Nome do jogador`, guarda `Skin.pendingName` e chama `Skin.previewName` — o username do PRS é o da conta Roblox, então o `Skin.resolve` acha o id (`GetUserIdFromNameAsync`) e o viewport gira o boneco.
+- Controles no grupo: `Lista PRS - classe` (Todas + X, S+, S, S-, A+, A, A-, B+, B, B-, C+, C, C-, D, Sem classe), `Lista PRS - posicao` (Todas, GK, DEF, MID, FWD, Sem pos), `Lista PRS - buscar nome` (campo de busca ao vivo, `Finished = false`: filtra a cada tecla por trecho do username/display sem diferenciar maiúsculas, ignora espaços nas pontas e, se o texto for só dígitos, também casa pelo começo do ID; combina com classe/posição — deixe as duas em `Todas` para buscar nos 1060), `Lista PRS - jogador` (12 por página, ordenado por classe de X a D e depois por nome; cada item aparece como `nome  [CLASSE POS]`) e os botões `Lista PRS - pagina anterior` / `Lista PRS - proxima pagina`.
+- Escolher um jogador preenche o `Nome do jogador`, guarda `Skin.pendingName` e chama `Skin.previewName` — o username do PRS é o da conta Roblox, então o `Skin.resolve` acha o id (`GetUserIdFromNameAsync`) e o viewport gira o boneco. O `ctrl:Set` do Card:Dropdown sai cedo quando o índice não muda, então um wrapper no `Options.SkinPRSPlayer.ctrl.Set` zera o índice antes de reaplicar: clicar no item 1 da página (o que já aparece no campo) também dispara o preview.
+- Preview: o rig de `CreateHumanoidModelFromDescription` já vem com `AccessoryWeld` (Handle → parte do corpo), mas o ViewportFrame não simula física, então o Handle ficava parado na posição crua do template (o cabelo e a roupa apareciam longe do corpo, atrás do personagem). `Skin.snapAccessoryWelds` agora aplica o weld nos dois sentidos (`Handle → parte` e `parte → Handle`, `CFrame = Parte * C * C:Inverse()`) antes do `vp:SetModel`, e `Skin.weldAccessory` só aceita weld cujo outro lado pertence ao personagem (weld quebrado é destruído e refeito pelo attachment `HairAttachment`/`HatAttachment`/etc. ou pelo topo da cabeça). Resultado: cabelo, chapéu, máscara e roupa encaixam na cabeça/corpo no preview.
 - Para regenerar a lista (quando a season mudar): `python gen_prs_list.py` em `build/` baixa o site de novo e reescreve `prs_players_s17.json` + `prs_players_s17.lua` (`--cached` só regera o Lua a partir do snapshot). Depois troque o bloco entre `-- >>> PRS_PLAYERS_DATA` e `-- <<< PRS_PLAYERS_DATA` no `script mps.txt` e rode os dois patchers.
 
 ## Rebuild
@@ -125,8 +126,8 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 
 | arquivo | bytes | sha256 (16 primeiros) |
 |---|---|---|
-| `dist/wyse_emf.lua` | 393254 | `7fd4fa515602a946` |
+| `dist/wyse_emf.lua` | 396493 | `f2ba5fca8c53936f` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
-| `build/wyse_cbm.lua` | 362028 | `662d3a8718951100` |
-| `build/script mps.txt` | 341461 | `0ded87f9847df956` |
+| `build/wyse_cbm.lua` | 365267 | `32752191b043b8c8` |
+| `build/script mps.txt` | 344700 | `9ab75e2c0cccbd6d` |
 | `loader.luau` | 8731 | gerado por `build/make_loader.py` |

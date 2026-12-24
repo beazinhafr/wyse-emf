@@ -5393,7 +5393,23 @@ function Skin.weldAccessory(char, acc)
         end
         for _, ch in ipairs(handle:GetChildren()) do
             if ch:IsA("Weld") or ch:IsA("WeldConstraint") then
-                return true
+                local usable = true
+                if ch:IsA("Weld") then
+                    local p0, p1 = ch.Part0, ch.Part1
+                    usable = p0 ~= nil and p1 ~= nil and p0 ~= p1 and (p0 == handle or p1 == handle)
+                    if usable then
+                        local cur, inside = (p0 == handle) and p1 or p0, false
+                        while cur do
+                            if cur == char then inside = true break end
+                            cur = cur.Parent
+                        end
+                        usable = inside
+                    end
+                end
+                if usable then
+                    return true
+                end
+                ch:Destroy()
             end
         end
         -- 1) só partes do corpo: nunca soldar em outro acessório
@@ -5489,17 +5505,50 @@ function Skin.addAccessoryR6(char, item)
         end
         return true, hadLayers
     end
--- ViewportFrame não simula física: aplica o weld na mão antes de renderizar.
+-- ViewportFrame não simula física: aplica os welds na mão antes de renderizar.
+-- O rig de CreateHumanoidModelFromDescription já vem com AccessoryWeld (Handle -> parte do corpo),
+-- mas o Handle só encosta no corpo quando a física roda; no viewport ele fica parado na posição
+-- crua do template (longe do personagem) e o cabelo aparece fora da cabeça.
 function Skin.snapAccessoryWelds(model)
-        for _, acc in ipairs(model:GetChildren()) do
-            if acc:IsA("Accessory") then
-                local handle = acc:FindFirstChild("Handle")
-                local weld = handle and handle:FindFirstChildWhichIsA("Weld")
-                if weld and weld.Part0 and weld.Part1 == handle then
-                    handle.CFrame = weld.Part0.CFrame * weld.C0 * weld.C1:Inverse()
+        local snapped = 0
+        local function applyWeld(handle, weld)
+                local p0, p1 = weld.Part0, weld.Part1
+                if not p0 or not p1 or p0 == p1 then
+                        return false
                 end
-            end
+                if p0 == handle then
+                        handle.CFrame = p1.CFrame * weld.C1 * weld.C0:Inverse()
+                        return true
+                elseif p1 == handle then
+                        handle.CFrame = p0.CFrame * weld.C0 * weld.C1:Inverse()
+                        return true
+                end
+                return false
         end
+        local function snapHandle(handle)
+                local done = false
+                for _, ch in ipairs(handle:GetChildren()) do
+                        if ch:IsA("Weld") and applyWeld(handle, ch) then
+                                done = true
+                        end
+                end
+                return done
+        end
+        for _, acc in ipairs(model:GetChildren()) do
+                if acc:IsA("Accessory") then
+                        local handle = acc:FindFirstChild("Handle")
+                        if handle then
+                                local done = snapHandle(handle)
+                                if not done and Skin.weldAccessory(model, acc) then
+                                        done = snapHandle(handle)
+                                end
+                                if done then
+                                        snapped = snapped + 1
+                                end
+                        end
+                end
+        end
+        return snapped
     end
 function Skin.apply(userId)
         local char = LocalPlayer.Character
@@ -6249,6 +6298,7 @@ local PRS_PLAYERS = {
 local PRS_VIEW = {
     cls = "*",
     pos = "*",
+    query = "",
     page = 1,
     pageSize = 12,
     all = {},
@@ -6290,6 +6340,8 @@ function PRS_VIEW.refresh()
 end
 function PRS_VIEW.build()
     local out = {}
+    local q = tostring(PRS_VIEW.query or ""):lower():match("^%s*(.-)%s*$")
+    local qId = q:match("^%d+$") and q or nil
     for _, c in ipairs(PRS_VIEW.classOrder) do
         if PRS_VIEW.cls == "*" or PRS_VIEW.cls == c then
             local byPos = PRS_PLAYERS[c]
@@ -6297,7 +6349,10 @@ function PRS_VIEW.build()
                 for _, p in ipairs(PRS_VIEW.posOrder) do
                     if PRS_VIEW.pos == "*" or PRS_VIEW.pos == p then
                         for _, row in ipairs(byPos[p] or {}) do
-                            out[#out + 1] = { name = row[1], id = row[2], cls = c, pos = p }
+                            local name, id = row[1], row[2]
+                            if q == "" or name:lower():find(q, 1, true) or (qId and id:sub(1, #q) == q) then
+                                out[#out + 1] = { name = name, id = id, cls = c, pos = p }
+                            end
                         end
                     end
                 end
@@ -6316,6 +6371,10 @@ SkinGroup:AddDropdown("SkinPRSPos", { Text = "Lista PRS - posicao", Values = { "
     PRS_VIEW.pos = (p_name == "Todas" and "*") or (p_name == "Sem pos" and "") or p_name
     PRS_VIEW.build()
 end })
+SkinGroup:AddInput("SkinPRSSearch", { Text = "Lista PRS - buscar nome", Default = "", Placeholder = "parte do nome ou ID", Finished = false, Callback = function(p_text)
+    PRS_VIEW.query = p_text
+    PRS_VIEW.build()
+end })
 SkinGroup:AddDropdown("SkinPRSPlayer", { Text = "Lista PRS - jogador", Values = { "(carregando)" }, Default = "(carregando)", Callback = function(p_name)
     if PRS_VIEW.suppress then
         return
@@ -6331,6 +6390,16 @@ SkinGroup:AddDropdown("SkinPRSPlayer", { Text = "Lista PRS - jogador", Values = 
     Skin.pendingName = entry.name
     Skin.previewName(entry.name)
 end })
+-- Card:Dropdown ignora o clique no item que ja esta marcado (ctrl:Set sai quando i == index);
+-- o refresh deixa o item 1 da pagina como atual, entao o wrapper libera esse clique.
+local prsPlayerCtrl = Options.SkinPRSPlayer.ctrl
+local prsPlayerSet = prsPlayerCtrl.Set
+prsPlayerCtrl.Set = function(self, i, silent)
+    if not silent and i == self.index then
+        self.index = 0
+    end
+    return prsPlayerSet(self, i, silent)
+end
 SkinGroup:AddButton("SkinPRSPrevPage", { Text = "Lista PRS - pagina anterior", Func = function()
     PRS_VIEW.page = PRS_VIEW.page - 1
     PRS_VIEW.refresh()

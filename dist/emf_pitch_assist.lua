@@ -201,8 +201,10 @@ local function stepGuide(g)
     else
         dir = dir.Unit
     end
-    local speed = math.clamp(dist * 4.5, 35, g.speed)
-    g.mover.Velocity = dir * speed
+    -- constant cruise all the way: no braking on the final stretch, the ball
+    -- enters at full speed (sniper-bullet); the guide stops on the goal plane,
+    -- on Post/Net/Wall touch, on lost ball control, or after MAX_FLIGHT
+    g.mover.Velocity = dir * g.speed
 end
 
 local function startGuide(ball, bodyVelocity, goal, cornerX)
@@ -449,7 +451,7 @@ _G.EMFPitchAssist.stopGuides = stopAllGuides
 _G.EMFPitchAssist.stop = stop
 
 -- Hotkeys
-local POWER_STEPS = { 1.0, 1.25, 1.5, 1.75, 2.0 }
+local POWER_STEPS = { 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0 }
 local CURVE_STEPS = { 0, 5, 10, 15, 20 }
 local CORNER_STEPS = { "auto", "x13.8", "x34.0", "center" }
 local GOAL_STEPS = { "auto", "away", "home" }

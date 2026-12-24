@@ -2,8 +2,8 @@
 
 Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado até o gol escolhido, tipo míssil) embutida.
 
-- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal, 343.466 bytes)
-- `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 15.856 bytes)
+- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal, 343.659 bytes)
+- `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 16.055 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → `wyse_emf.lua` local do Workspace; 8.731 bytes)
 
 ## Estrutura
@@ -48,7 +48,7 @@ Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no v
   - **Canto do gol (lado X)**: escolhe só o lado em X — `Auto` (longe do adversário mais perto da boca), `Poste 13.8` (x 13,8), `Poste 34.0` (x 34,0) ou `Centro` (x 23,9). Não muda a altura.
   - **Altura no gol (2=rasteiro, 11=alto)**: altura do centro da bola no plano do gol, 1,5–11, padrão **5,0** (2,2 = rasteiro; 9–11 = alto, abaixo do travessão em y 13,6 com centro até ~12,0 sem bater na trave).
   - **Arco (sobe e desce no meio)**: 0–8 studs de altura extra no meio do voo (padrão 0 = reta inclinada do chute até o alvo).
-  - **Potência** (0,5–3,0×): multiplica a velocidade de cruzeiro base de 120 studs/s; **Velocidade máx** (60–320) é o teto. Perto do alvo o guia freia e o mover é destruído ao cruzar o plano do gol/net.
+  - **Potência** (0,5–5,0×): multiplica a velocidade de cruzeiro base de 120 studs/s; **Velocidade máx** (60–600) é o teto (acima de ~600 studs/s a bola pode atravessar a rede). O guia **não freia**: a bola cruza o plano do gol na velocidade de cruzeiro cheia (tipo bala de sniper) e o mover é destruído ao cruzar o plano do gol/net, tocar `Post`/`Net`/`NetGuard`/`Wall`, perder controle da bola, em 6 s ou com o Silent Aim desligado.
   - **Curva** (0–30 studs): desvio lateral máximo no meio do voo (0 nas pontas, `bend` em s=0,5, 0 no alvo — a bola ainda fecha no gol); toggle de lado.
   - O guia para ao tocar `Post`/`Net`/`NetGuard`/`Wall`, em jogador, ao perder controle da bola, em 6 s ou com o Silent Aim desligado. Contato com o próprio chutador (o `Shoot` chama `React` de dentro do `Touched` da perna, então a bola começa o guia encostada no jogador local) e com o personagem local é ignorado, e nos primeiros 0,12 s qualquer contato humano é ignorado — antes disso o `ball.Touched` matava o guia no mesmo contato do chute e a bola só saía com o empurrão raso inicial.
 - No **[CBM] HUB** (`GameId 5449948450`) tudo do CBM funciona como antes; a aba EMF não é criada.
@@ -111,7 +111,7 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 
 | arquivo | bytes | sha256 (16 primeiros) |
 |---|---|---|
-| `dist/wyse_emf.lua` | 343466 | `942cf88e5f5502a9` |
-| `dist/emf_pitch_assist.lua` | 15856 | `5a7cb73774f9f752` |
+| `dist/wyse_emf.lua` | 343659 | `f5500cac85bdbc67` |
+| `dist/emf_pitch_assist.lua` | 16055 | `be0a3e0d9eb2b94b` |
 | `build/wyse_cbm.lua` | 321567 | `8a81e3d27f485eb9` |
 | `loader.luau` | 8731 | gerado por `build/make_loader.py` |

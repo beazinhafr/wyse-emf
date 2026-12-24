@@ -4057,9 +4057,10 @@ local EMFModule = (function()
         else
             dir = dir.Unit
         end
-        -- freia perto do alvo (75% da velocidade de cruzeiro ou o que o freio pedir)
-        local speed = math.clamp(dist * 4.5, 35, g.speed)
-        g.mover.Velocity = dir * speed
+        -- cruzeiro constante ate o alvo: sem freio na reta final, a bola entra
+        -- na velocidade cheia (tipo bala de sniper); o guia so para ao cruzar
+        -- o plano do gol, tocar rede/trave, perder controle ou em 6 s
+        g.mover.Velocity = dir * g.speed
     end
 
     local function startGuide(ball, bodyVelocity, goal, cornerX)
@@ -4354,7 +4355,7 @@ local EMFModule = (function()
         Text = "Potencia (x velocidade base 120)",
         Default = 1.0,
         Min = 0.5,
-        Max = 3,
+        Max = 5,
         Rounding = 2,
         Tooltip = "Multiplica a velocidade de cruzeiro do missil; limitado por Velocidade max",
         Callback = function(v)
@@ -4366,8 +4367,9 @@ local EMFModule = (function()
         Text = "Velocidade max (studs/s)",
         Default = 200,
         Min = 60,
-        Max = 320,
+        Max = 600,
         Rounding = 0,
+        Tooltip = "Teto de velocidade do missil; acima de ~600 studs/s a bola pode atravessar a rede",
         Callback = function(v)
             emfConfig.MaxSpeed = v
             do return end

@@ -1069,6 +1069,24 @@ UI = r'''
 \t\t-- ======================== SKIN + LISTA PRS ========================
 \t\t-- Char Skin: copia a aparencia de outro jogador no SEU personagem (visual local)
 \t\tlocal Skin = { target = nil, targetName = nil, keep = false, busy = false, pendingName = "" }
+\t\t-- Neste cliente, chamar estes metodos do Players com ":" devolve (Players, id, resultado)
+\t\t-- e o primeiro valor vira o "desc"/"model". Usa chamada com ponto (self explicito) e
+\t\t-- confere a classe do retorno antes de usar.
+\t\tlocal function skinDesc(id)
+\t\t\tlocal ok, d = pcall(plrs.GetHumanoidDescriptionFromUserId, plrs, id)
+\t\t\tif ok and typeof(d) == "Instance" and d:IsA("HumanoidDescription") then return d end
+\t\t\treturn nil
+\t\tend
+\t\tlocal function skinRig(desc, rigType)
+\t\t\tlocal ok, r = pcall(plrs.CreateHumanoidModelFromDescription, plrs, desc, rigType)
+\t\t\tif ok and typeof(r) == "Instance" and r:IsA("Model") then return r end
+\t\t\treturn nil
+\t\tend
+\t\tlocal function skinApp(id)
+\t\t\tlocal ok, m = pcall(plrs.GetCharacterAppearanceAsync, plrs, id)
+\t\t\tif ok and typeof(m) == "Instance" and m:IsA("Model") then return m end
+\t\t\treturn nil
+\t\tend
 \t\tfunction Skin.resolve(text)
 \t\t\tlocal name = tostring(text or ""):gsub("^%s+", "")
 \t\t\tname = name:gsub("%s+$", "")
@@ -1084,8 +1102,8 @@ UI = r'''
 \t\t\t\t\treturn plr.UserId, plr.Name
 \t\t\t\tend
 \t\t\tend
-\t\t\tlocal ok, id = pcall(function() return plrs:GetUserIdFromNameAsync(name) end)
-\t\t\tif ok and id then return id, name end
+\t\t\tlocal ok, id = pcall(plrs.GetUserIdFromNameAsync, plrs, name)
+\t\t\tif ok and type(id) == "number" and id > 0 then return id, name end
 \t\t\tif tonumber(name) then return tonumber(name), name end
 \t\t\treturn nil
 \t\tend
@@ -1295,19 +1313,19 @@ UI = r'''
 \t\t\tlocal char = lp.Character
 \t\t\tlocal hum = char and char:FindFirstChildOfClass("Humanoid")
 \t\t\tif not hum then return false, "personagem nao encontrado" end
-\t\t\tlocal ok, desc = pcall(function() return plrs:GetHumanoidDescriptionFromUserId(userId) end)
+\t\t\tlocal desc = skinDesc(userId)
 \t\t\t-- fonte da aparencia: rig completo montado a partir da descricao (corpo + acessorios + roupas)
 \t\t\tlocal source, isRig = nil, false
-\t\t\tif ok and desc then
-\t\t\t\tlocal okR, rig = pcall(function() return plrs:CreateHumanoidModelFromDescription(desc, hum.RigType) end)
-\t\t\t\tif okR and rig then source, isRig = rig, true end
+\t\t\tif desc then
+\t\t\t\tlocal rig = skinRig(desc, hum.RigType)
+\t\t\t\tif rig then source, isRig = rig, true end
 \t\t\tend
 \t\t\tif not source then
-\t\t\t\tlocal okM, model = pcall(function() return plrs:GetCharacterAppearanceAsync(userId) end)
-\t\t\t\tif okM and model then source = model end
+\t\t\t\tlocal model = skinApp(userId)
+\t\t\t\tif model then source = model end
 \t\t\tend
 \t\t\tif not source then
-\t\t\t\tif ok and desc and pcall(function() hum:ApplyDescription(desc) end) then
+\t\t\t\tif desc and pcall(function() hum:ApplyDescription(desc) end) then
 \t\t\t\t\treturn true, nil, 0, 0
 \t\t\t\tend
 \t\t\t\treturn false, "nao consegui carregar a aparencia desse jogador"
@@ -1355,6 +1373,7 @@ UI = r'''
 \t\t\t\tif oldFace then oldFace:Destroy() end
 \t\t\t\tif newFace then newFace:Clone().Parent = myHead end
 \t\t\tend
+\t\t\tif source ~= char and source.Parent == nil then pcall(function() source:Destroy() end) end
 \t\t\treturn true, nil, accessories, swapped, layered
 \t\tend
 \t\tfunction Skin.run(userId, label)
@@ -1403,15 +1422,18 @@ UI = r'''
 \t\t\t\tlocal char = lp.Character
 \t\t\t\tlocal hum = char and char:FindFirstChildOfClass("Humanoid")
 \t\t\t\tlocal rigType = hum and hum.RigType or Enum.HumanoidRigType.R15
-\t\t\t\tlocal ok, desc = pcall(function() return plrs:GetHumanoidDescriptionFromUserId(id) end)
-\t\t\t\tlocal rig
-\t\t\t\tif ok and desc then
-\t\t\t\t\tlocal okR, r = pcall(function() return plrs:CreateHumanoidModelFromDescription(desc, rigType) end)
-\t\t\t\t\trig = okR and r or nil
-\t\t\t\tend
+\t\t\t\tlocal desc = skinDesc(id)
+\t\t\t\tlocal rig = desc and skinRig(desc, rigType) or nil
 \t\t\t\tif token ~= Skin.previewToken then
 \t\t\t\t\tif rig then rig:Destroy() end
 \t\t\t\t\treturn
+\t\t\t\tend
+\t\t\t\tif not rig then
+\t\t\t\t\trig = skinApp(id)
+\t\t\t\t\tif token ~= Skin.previewToken then
+\t\t\t\t\t\tif rig then rig:Destroy() end
+\t\t\t\t\t\treturn
+\t\t\t\t\tend
 \t\t\t\tend
 \t\t\t\tif not rig then
 \t\t\t\t\tvp:SetModel(nil)

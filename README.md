@@ -279,6 +279,34 @@ Validado ao vivo no lobby (bola `TPS`, personagem `MeshDLer`):
 
 Nao validado ao vivo: aceitacao server-side de `ChangeOwner(ball, "Tackle")`/`React` com `Owner` de um rival real (sem segundo jogador na sessao), e se o jogo cria `ReactDecline`/`DribbleDecline` e por quanto tempo em partida real.
 
+## Char Skin e preview consertados (v1.2.17)
+
+Sintoma: no TCS, o preview 3D mostrava `Nao consegui carregar o preview` / `Jogador nao encontrado` e o Aplicar Skin limpava acessorios, roupas e BodyColors do personagem sem por nada no lugar (personagem pelado/sem corpo).
+
+Causa: neste cliente, chamar com `:` os metodos de avatar do `Players` (`GetHumanoidDescriptionFromUserId`, `GetCharacterAppearanceAsync`, `CreateHumanoidModelFromUserId`) devolve `(Players, id, resultado)` em vez de so o resultado. O codigo fazia `local ok, desc = pcall(function() return plrs:Get...(id) end)`, entao `desc`/`model` virava o proprio servico `Players`:
+
+- no preview, `CreateHumanoidModelFromDescription(Players, ...)` estourava e o `rig` ficava nil;
+- no apply, `model = Players` passava no `if okM and model`, o personagem perdia acessorios/roupas/BodyColors e o loop em `source:GetChildren()` nao achava nenhum Accessory/Shirt/Pants (o servico so tem Players como filhos), entao nada era copiado e o rig nunca era montado;
+- no Avatar (Misc) o mesmo `GetCharacterAppearanceAsync` com `:` devolvia `Players` e o `Copiar Avatar` vestia lixo.
+
+Correcao em `build/patch_tcs_sirocco.py` (Char Skin / preview) e `build/tcs_engine.txt` (modulo `ava`):
+
+- helpers `skinDesc(id)`, `skinRig(desc, rigType)` e `skinApp(id)` chamam os metodos com ponto (`plrs.GetHumanoidDescriptionFromUserId(plrs, id)` etc.) e validam `typeof == "Instance"` + a classe (`HumanoidDescription` / `Model`) antes de usar;
+- `Skin.resolve` usa `pcall(plrs.GetUserIdFromNameAsync, plrs, name)` e exige `type(id) == "number"`;
+- preview tenta `skinDesc` + `skinRig` e cai para `skinApp` se o rig falhar;
+- apply usa os helpers, e o rig/modelo temporario `source` e destruido no fim do apply (antes ficava orfao);
+- `ava.uid`/`ava.wear` (`Copiar Avatar` em Misc) passam a chamar `GetUserIdFromNameAsync`/`GetCharacterAppearanceAsync` com ponto.
+
+Validado ao vivo no lobby (personagem R6, `MeshDLer`):
+
+- `previewName("MeshDLer")`: modelo carregado no ViewportFrame (7 partes, `Head` em Y 19.5 / `Torso` 18.0, bbox 4x5x1), camera a 9.5 studs com `LookVector` apontando para o centro (`dot = 1.00`), hint vazio e oculto;
+- `previewName("playoffskinq")`: 5 acessorios (Hoodie, headphones, hair, 2 mesh accessories), todos com `Handle` entre 0.2 e 1.0 stud da cabeca, 0 `WrapLayer`/scripts restantes;
+- `Skin.run(lp.UserId)`: personagem segue com 100 de vida, 7 partes, pior distancia de parte ao HRP 2.1 studs, `Shirt`/`Pants`/`CharacterMesh`/`BodyColors` aplicados;
+- `Skin.run(43134643 "playoffskinq")`: 100 de vida, 7 partes, 5 acessorios soldados na cabeca (0.2-1.0 stud), `Shirt`/`Pants`/`BodyColors`; depois `Restaurar minha skin` volta ao proprio avatar com 100 de vida e 7 partes;
+- 89 flags, nenhum `warn` do TCS, `Skin.busy = false` ao fim.
+
+Nao validado: R15 (o cliente esta R6; os ramos R15 do swapBody/AddAccessory continuam sem teste ao vivo) e a copia de avatar pela aba Misc (`ava.wear`) depois da troca para chamada com ponto.
+
 ## Rebuild
 
 Dentro de `build/` (os patchers leem e escrevem na própria pasta):
@@ -340,11 +368,11 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 |---|---|---|
 | `dist/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
 | `dist/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
-| `dist/wyse_tcs.lua` | 349047 | `2ebcb59c28972b56` |
+| `dist/wyse_tcs.lua` | 349783 | `ea8749861f0c3734` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
 | `build/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
 | `build/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
-| `build/wyse_tcs.lua` | 349047 | `2ebcb59c28972b56` |
+| `build/wyse_tcs.lua` | 349783 | `ea8749861f0c3734` |
 | `build/script mps.txt` | 344700 | `9ab75e2c0cccbd6d` |
-| `build/tcs_engine.txt` | 76801 | `0524bdfbe8ebbf26` |
+| `build/tcs_engine.txt` | 76813 | `d89015b59e65841e` |
 | `loader.luau` | 9229 | gerado por `build/make_loader.py` |

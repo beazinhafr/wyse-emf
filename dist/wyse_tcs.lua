@@ -4775,7 +4775,7 @@ do
 		for _, p in plrs:GetPlayers() do
 			if string.sub(string.lower(p.Name), 1, #q) == q or string.sub(string.lower(p.DisplayName), 1, #q) == q then return p.UserId end
 		end
-		return plrs:GetUserIdFromNameAsync(n)
+		return plrs.GetUserIdFromNameAsync(plrs, n)
 	end
 	local function hat(x, c)
 		local h = x:FindFirstChild("Handle")
@@ -4805,7 +4805,7 @@ do
 	end
 	local function wear(n, my)
 		local id = uid(n)
-		looks[id] = looks[id] or plrs:GetCharacterAppearanceAsync(id)
+		looks[id] = looks[id] or plrs.GetCharacterAppearanceAsync(plrs, id)
 		if my == tok and chr and hum then dress(chr, looks[id]) end
 	end
 	function avatarMod.refresh()
@@ -6364,6 +6364,24 @@ end
 		-- ======================== SKIN + LISTA PRS ========================
 		-- Char Skin: copia a aparencia de outro jogador no SEU personagem (visual local)
 		local Skin = { target = nil, targetName = nil, keep = false, busy = false, pendingName = "" }
+		-- Neste cliente, chamar estes metodos do Players com ":" devolve (Players, id, resultado)
+		-- e o primeiro valor vira o "desc"/"model". Usa chamada com ponto (self explicito) e
+		-- confere a classe do retorno antes de usar.
+		local function skinDesc(id)
+			local ok, d = pcall(plrs.GetHumanoidDescriptionFromUserId, plrs, id)
+			if ok and typeof(d) == "Instance" and d:IsA("HumanoidDescription") then return d end
+			return nil
+		end
+		local function skinRig(desc, rigType)
+			local ok, r = pcall(plrs.CreateHumanoidModelFromDescription, plrs, desc, rigType)
+			if ok and typeof(r) == "Instance" and r:IsA("Model") then return r end
+			return nil
+		end
+		local function skinApp(id)
+			local ok, m = pcall(plrs.GetCharacterAppearanceAsync, plrs, id)
+			if ok and typeof(m) == "Instance" and m:IsA("Model") then return m end
+			return nil
+		end
 		function Skin.resolve(text)
 			local name = tostring(text or ""):gsub("^%s+", "")
 			name = name:gsub("%s+$", "")
@@ -6379,8 +6397,8 @@ end
 					return plr.UserId, plr.Name
 				end
 			end
-			local ok, id = pcall(function() return plrs:GetUserIdFromNameAsync(name) end)
-			if ok and id then return id, name end
+			local ok, id = pcall(plrs.GetUserIdFromNameAsync, plrs, name)
+			if ok and type(id) == "number" and id > 0 then return id, name end
 			if tonumber(name) then return tonumber(name), name end
 			return nil
 		end
@@ -6590,19 +6608,19 @@ end
 			local char = lp.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			if not hum then return false, "personagem nao encontrado" end
-			local ok, desc = pcall(function() return plrs:GetHumanoidDescriptionFromUserId(userId) end)
+			local desc = skinDesc(userId)
 			-- fonte da aparencia: rig completo montado a partir da descricao (corpo + acessorios + roupas)
 			local source, isRig = nil, false
-			if ok and desc then
-				local okR, rig = pcall(function() return plrs:CreateHumanoidModelFromDescription(desc, hum.RigType) end)
-				if okR and rig then source, isRig = rig, true end
+			if desc then
+				local rig = skinRig(desc, hum.RigType)
+				if rig then source, isRig = rig, true end
 			end
 			if not source then
-				local okM, model = pcall(function() return plrs:GetCharacterAppearanceAsync(userId) end)
-				if okM and model then source = model end
+				local model = skinApp(userId)
+				if model then source = model end
 			end
 			if not source then
-				if ok and desc and pcall(function() hum:ApplyDescription(desc) end) then
+				if desc and pcall(function() hum:ApplyDescription(desc) end) then
 					return true, nil, 0, 0
 				end
 				return false, "nao consegui carregar a aparencia desse jogador"
@@ -6650,6 +6668,7 @@ end
 				if oldFace then oldFace:Destroy() end
 				if newFace then newFace:Clone().Parent = myHead end
 			end
+			if source ~= char and source.Parent == nil then pcall(function() source:Destroy() end) end
 			return true, nil, accessories, swapped, layered
 		end
 		function Skin.run(userId, label)
@@ -6698,15 +6717,18 @@ end
 				local char = lp.Character
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
 				local rigType = hum and hum.RigType or Enum.HumanoidRigType.R15
-				local ok, desc = pcall(function() return plrs:GetHumanoidDescriptionFromUserId(id) end)
-				local rig
-				if ok and desc then
-					local okR, r = pcall(function() return plrs:CreateHumanoidModelFromDescription(desc, rigType) end)
-					rig = okR and r or nil
-				end
+				local desc = skinDesc(id)
+				local rig = desc and skinRig(desc, rigType) or nil
 				if token ~= Skin.previewToken then
 					if rig then rig:Destroy() end
 					return
+				end
+				if not rig then
+					rig = skinApp(id)
+					if token ~= Skin.previewToken then
+						if rig then rig:Destroy() end
+						return
+					end
 				end
 				if not rig then
 					vp:SetModel(nil)

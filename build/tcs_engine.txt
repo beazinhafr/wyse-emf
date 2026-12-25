@@ -1614,7 +1614,7 @@ do
 		for _, p in plrs:GetPlayers() do
 			if string.sub(string.lower(p.Name), 1, #q) == q or string.sub(string.lower(p.DisplayName), 1, #q) == q then return p.UserId end
 		end
-		return plrs:GetUserIdFromNameAsync(n)
+		return plrs.GetUserIdFromNameAsync(plrs, n)
 	end
 	local function hat(x, c)
 		local h = x:FindFirstChild("Handle")
@@ -1644,7 +1644,7 @@ do
 	end
 	local function wear(n, my)
 		local id = uid(n)
-		looks[id] = looks[id] or plrs:GetCharacterAppearanceAsync(id)
+		looks[id] = looks[id] or plrs.GetCharacterAppearanceAsync(plrs, id)
 		if my == tok and chr and hum then dress(chr, looks[id]) end
 	end
 	function ava.sync()

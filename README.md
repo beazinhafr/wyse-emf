@@ -325,6 +325,30 @@ Validado ao vivo no lobby (bola `TPS` a 8,2 studs do HRP, `gap ~6,7`, `Owner = n
 - Infinite + Ball: marcar Infinite desliga Reach e mantem Ball; claims disparam com a bola a 14 studs;
 - 89 flags, nenhum erro, bola e `Owner` restaurados ao estado inicial.
 
+## Visual quadrado/mono estilo EMF (v1.2.19)
+
+O TCS saiu do visual padrao do Sirocco (vidro, canto 12, destaque ambar `#f6c06a`) e passou a usar a mesma cara do EMF: preto solido, caixas `#0e0e0e`, header `#181818`, destaque branco, tudo com canto reto e sem sombra. O tema e aplicado **so na lib Sirocco embutida no TCS** (`SQUARE_THEME` / `square_theme()` em `build/patch_tcs_sirocco.py`, cada trecho com `assert` de 1 ocorrencia; `build/script mps.txt` e o build do EMF ficam intocados). As 89 flags e os controles nao mudaram.
+
+- `corner()` sempre `UDim.new(0, 0)`: checkbox, switch, knob do slider, pill, cards, campos, rail e janela viram quadrados.
+- Paleta (`COL`): `accent` `#ffffff`, `panel` `#000000`, `card` `#0e0e0e`, `header` `#181818`, `soft` 220, `muted` 180, `ink` preto, `bubble` `#1a1a1a`.
+- `TR`: card solido (`card = 0`), divisores/contornos mais visiveis (linha 0.86, contorno 0.82, fill 0.90, fillHot 0.80, track 0.82, switchOff 0.78, ring 0.58).
+- `newShadow` vira no-op (0 frames `Shadow` no lugar das 8 camadas); `blur` padrao 0 (`BlurEffect` `SiroccoBlur` em `Size = 0`); `opacity` padrao 100 (Body `BackgroundTransparency = 0`, solido).
+- Header ganhou fundo `#181818` e linha de 1 px branca (`HeaderLine`, transparencia 0.86); Rail e cards viram caixas `#0e0e0e` com `UIStroke` branco 1 px; o mesmo stroke entra em campos, botoes, segmento e input; popup troca o vidro por `COL.card` clareado; linhas de config usam `#0e0e0e` com hover clareando ate 0.45.
+- Settings: card Menu com desc "Tecla que abre e fecha o menu (RightShift tambem fecha)"; card Look com desc "Cor de destaque e opacidade do painel (100% = solido)", slider renomeado para `Opacity`, `Blur` com `min = 0`.
+- RightShift: alem da tecla do menu (`Insert`), `RightShift` tambem abre/fecha. A conexao fica em `win.conns` (sai no `win:Unload()`), ignora `gameProcessed`, ignora quando `win.menuKey` ja e `RightShift`, quando um keybind esta esperando tecla (`win.listening`) e quando ha TextBox focado.
+
+Validado ao vivo no lobby (exec do `wyse_tcs.lua` no cliente Madium, sem `warn`):
+
+- `accent=#ffffff`, `opacity=100`, `blur=0`, `menuKey=Insert`, `open=true`, `conns=5`;
+- Body `#000000` tr 0.00 R `0, 0`; Edge `#ffffff` stroke 1 px; Header `#181818` 640x66; `HeaderLine` `#ffffff` tr 0.86 640x1; Rail `#0e0e0e` 52x466 tr 0.00 R `0, 0` com stroke `#ffffff` 0.82;
+- 373 `UICorner` na arvore, **0** com raio diferente de `0, 0`; **0** frames `Shadow`; 110 `UIStroke`; `BlurEffect SiroccoBlur` em `Size = 0`;
+- 21 cards das abas + 2 cards de Settings (`Menu`, `Look`) todos `#0e0e0e` tr 0.00, canto `0, 0` e stroke;
+- 89 flags (35 checkbox, 7 color, 8 dropdown, 3 input, 15 keybind, 1 segment, 20 slider), 35 checkboxes, 0 ligados, nenhum `cfg.*.on`;
+- `SetOpen(false)` -> `open=false`; `SetOpen(true)` -> `open=true`; `tcs.stop()` -> `active=false`, `__SiroccoUI=nil`, gui `Sirocco` removida;
+- Settings mostra `Menu key | Insert`, `Accent color | #FFFFFF`, `Opacity | 100%`, `Blur | 0`.
+
+Nao validado: press fisico de `RightShift` (a conexao existe em `win.conns`, mas o probe nao dispara `InputBegan` real) e o build do EMF, que nao foi tocado.
+
 ## Rebuild
 
 Dentro de `build/` (os patchers leem e escrevem na própria pasta):
@@ -386,11 +410,11 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 |---|---|---|
 | `dist/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
 | `dist/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
-| `dist/wyse_tcs.lua` | 350001 | `1a807eb3f00babf2` |
+| `dist/wyse_tcs.lua` | 350416 | `3410f976a8633459` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
 | `build/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
 | `build/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
-| `build/wyse_tcs.lua` | 350001 | `1a807eb3f00babf2` |
+| `build/wyse_tcs.lua` | 350416 | `3410f976a8633459` |
 | `build/script mps.txt` | 344700 | `9ab75e2c0cccbd6d` |
 | `build/tcs_engine.txt` | 77227 | `40a6f438194aeeaf` |
 | `loader.luau` | 9229 | gerado por `build/make_loader.py` |

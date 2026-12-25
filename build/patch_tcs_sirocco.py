@@ -50,8 +50,18 @@ UI = r'''
 \t\t\taccentFrom = 4,
 \t\t\tmenuKey = Enum.KeyCode.Insert,
 \t\t\tinterfaceName = "Settings",
+\t\t\topacity = 100,
+\t\t\tblur = 0,
 \t\t})
 \t\ttcsNotify = function(msg) pcall(function() win:Notify(msg) end) end
+\t\t-- RightShift tambem abre/fecha (quando a tecla do menu nao for RightShift)
+\t\twin.conns[#win.conns + 1] = uis.InputBegan:Connect(function(input, gp)
+\t\t\tif gp or input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+\t\t\tif input.KeyCode ~= Enum.KeyCode.RightShift then return end
+\t\t\tif win.menuKey == Enum.KeyCode.RightShift or win.listening then return end
+\t\t\tif uis:GetFocusedTextBox() then return end
+\t\t\twin:SetOpen(not win.open)
+\t\tend)
 
 \t\t-- defaults iniciais lidos pelo motor (os valores nascem nos controles)
 \t\tmd.r.sz = md.r.sz or 10
@@ -1890,6 +1900,226 @@ def patch_engine(eng: str) -> str:
     return eng
 
 
+# Tema quadrado/mono (estilo EMF: fundo preto, caixa 0e0e0e, header 181818, destaque branco,
+# canto reto, sem sombra/vidro). Aplicado so na lib embutida do TCS; o script mps.txt nao muda.
+SQUARE_THEME = [
+    (
+        "corner()",
+        r'''local function corner(o, r)
+    return new("UICorner", { CornerRadius = (r == "full") and UDim.new(1, 0) or UDim.new(0, r) }, o)
+end''',
+        r'''local function corner(o, r)
+    -- tema quadrado: todo canto e reto (pill, knob, checkbox, cards, campos)
+    return new("UICorner", { CornerRadius = UDim.new(0, 0) }, o)
+end''',
+    ),
+    (
+        "COL",
+        r'''local COL = {
+    accent = Color3.fromRGB(0xF6, 0xC0, 0x6A),
+    panel  = Color3.fromRGB(0x16, 0x18, 0x1C),
+    text   = Color3.fromRGB(255, 255, 255),
+    soft   = Color3.fromRGB(0xC3, 0xC5, 0xC9),
+    muted  = Color3.fromRGB(0xA9, 0xAC, 0xB2),
+    ink    = Color3.fromRGB(0x1B, 0x1C, 0x20),
+    danger = Color3.fromRGB(0xFF, 0x8A, 0x7A),
+    bubble = Color3.fromRGB(0x11, 0x11, 0x14),
+    white  = Color3.new(1, 1, 1),
+    black  = Color3.new(0, 0, 0),
+}''',
+        r'''local COL = {
+    accent = Color3.fromRGB(255, 255, 255),
+    panel  = Color3.fromRGB(0, 0, 0),
+    card   = Color3.fromRGB(0x0E, 0x0E, 0x0E),
+    header = Color3.fromRGB(0x18, 0x18, 0x18),
+    text   = Color3.fromRGB(255, 255, 255),
+    soft   = Color3.fromRGB(220, 220, 220),
+    muted  = Color3.fromRGB(180, 180, 180),
+    ink    = Color3.fromRGB(0, 0, 0),
+    danger = Color3.fromRGB(0xFF, 0x8A, 0x7A),
+    bubble = Color3.fromRGB(0x1A, 0x1A, 0x1A),
+    white  = Color3.new(1, 1, 1),
+    black  = Color3.new(0, 0, 0),
+}''',
+    ),
+    (
+        "TR",
+        r'''local TR = {
+    card      = 0.82, -- preto 18%
+    line      = 0.93, -- branco 7%
+    edge      = 0.89, -- branco 11%
+    fill      = 0.92, -- branco 8%
+    fillHot   = 0.87, -- branco 13%
+    track     = 0.86, -- branco 14%
+    switchOff = 0.82, -- branco 18%
+    ring      = 0.70, -- branco 30%
+}''',
+        r'''local TR = {
+    card      = 0.00, -- caixa solida (Card/Rail usam COL.card)
+    line      = 0.86, -- divisor branco 14%
+    edge      = 0.82, -- contorno branco 18%
+    fill      = 0.90, -- branco 10%
+    fillHot   = 0.80, -- branco 20%
+    track     = 0.82, -- branco 18%
+    switchOff = 0.78, -- branco 22%
+    ring      = 0.58, -- branco 42%
+}''',
+    ),
+    (
+        "newShadow",
+        r'''local function newShadow(parent, w, h, radius, spread, offY, strength)
+    local layers = 8
+    local obj = { items = {}, x = 0, y = 0, w = w, h = h, offY = offY, spread = spread }
+    for i = layers, 1, -1 do
+        local t = i / layers
+        local g = spread * t
+        local f = frame({ BackgroundColor3 = COL.black, ZIndex = 0, Name = "Shadow" }, parent)
+        corner(f, radius + g)
+        obj.items[#obj.items + 1] = { f = f, g = g, a = (1 - t) * (1 - t) * 0.16 * strength * 2.25 }
+    end
+    function obj:place(x, y, ww, hh)
+        self.x, self.y, self.w, self.h = x, y, ww, hh
+        for _, it in ipairs(self.items) do
+            it.f.Position = px(x - it.g, y - it.g + self.offY)
+            it.f.Size = px(ww + 2 * it.g, hh + 2 * it.g)
+        end
+    end
+    function obj:set(vis)
+        for _, it in ipairs(self.items) do it.f.BackgroundTransparency = 1 - it.a * vis end
+    end
+    function obj:destroy() for _, it in ipairs(self.items) do it.f:Destroy() end self.items = {} end
+    obj:place(0, 0, w, h)
+    obj:set(1)
+    return obj
+end''',
+        r'''local function newShadow(parent, w, h, radius, spread, offY, strength)
+    -- tema quadrado: sem sombra em camadas (flat)
+    local obj = { items = {}, x = 0, y = 0, w = w, h = h, offY = offY, spread = spread }
+    function obj:place(x, y, ww, hh) end
+    function obj:set(vis) end
+    function obj:destroy() end
+    return obj
+end''',
+    ),
+    (
+        "blur padrao 0",
+        r'''    self.blur = opts.blur or 4''',
+        r'''    self.blur = opts.blur or 0''',
+    ),
+    (
+        "header com barra",
+        r'''    local header = frame({ Name = "Header", Size = px(L.menuW, L.headerH), ZIndex = 2 }, body)
+    self.header = header''',
+        r'''    local header = frame({ Name = "Header", Size = px(L.menuW, L.headerH), BackgroundColor3 = COL.header, BackgroundTransparency = 0, ZIndex = 2 }, body)
+    frame({ Name = "HeaderLine", Position = px(0, L.headerH - 1), Size = px(L.menuW, 1), BackgroundColor3 = COL.white, BackgroundTransparency = TR.line, ZIndex = 3 }, body)
+    self.header = header''',
+    ),
+    (
+        "rail em caixa",
+        r'''    local rail = frame({ Name = "Rail", Position = px(L.margin, L.headerH), Size = px(L.railW, railH), BackgroundColor3 = COL.black, BackgroundTransparency = TR.card, ZIndex = 2 }, self.body)
+    corner(rail, L.cardR)''',
+        r'''    local rail = frame({ Name = "Rail", Position = px(L.margin, L.headerH), Size = px(L.railW, railH), BackgroundColor3 = COL.card, BackgroundTransparency = 0, ZIndex = 2 }, self.body)
+    corner(rail, L.cardR)
+    stroke(rail, COL.white, TR.edge, 1)''',
+    ),
+    (
+        "popup solido",
+        r'''        Name = "Glass", Size = UDim2.fromScale(1, 1), BackgroundColor3 = mixColor(COL.panel, COL.white, lift or 0.05),
+        BackgroundTransparency = 0.02, BorderSizePixel = 0, ZIndex = 2, GroupTransparency = 1,''',
+        r'''        Name = "Glass", Size = UDim2.fromScale(1, 1), BackgroundColor3 = mixColor(COL.card, COL.white, lift or 0.05),
+        BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 2, GroupTransparency = 1,''',
+    ),
+    (
+        "card em caixa com contorno",
+        r'''        BackgroundColor3 = COL.black, BackgroundTransparency = TR.card, LayoutOrder = #self.cards,
+    }, column)
+    corner(card.frame, L.cardR)
+    listLayout(card.frame, 0)''',
+        r'''        BackgroundColor3 = COL.card, BackgroundTransparency = 0, LayoutOrder = #self.cards,
+    }, column)
+    corner(card.frame, L.cardR)
+    stroke(card.frame, COL.white, TR.edge, 1)
+    listLayout(card.frame, 0)''',
+    ),
+    (
+        "campo com contorno",
+        r'''    corner(field, L.fieldR)
+''',
+        r'''    corner(field, L.fieldR)
+    stroke(field, COL.white, TR.edge, 1)
+''',
+    ),
+    (
+        "segmento com contorno",
+        r'''    local box = frame({ Name = "Box", Position = px(0, L.segLabelH), Size = UDim2.new(1, 0, 0, L.fieldH), BackgroundColor3 = COL.white, BackgroundTransparency = TR.fill }, row)
+    corner(box, L.fieldR)
+    local inner = frame({ Name = "Inner", Position = px(3, 3), Size = UDim2.new(1, -6, 1, -6) }, box)''',
+        r'''    local box = frame({ Name = "Box", Position = px(0, L.segLabelH), Size = UDim2.new(1, 0, 0, L.fieldH), BackgroundColor3 = COL.white, BackgroundTransparency = TR.fill }, row)
+    corner(box, L.fieldR)
+    stroke(box, COL.white, TR.edge, 1)
+    local inner = frame({ Name = "Inner", Position = px(3, 3), Size = UDim2.new(1, -6, 1, -6) }, box)''',
+    ),
+    (
+        "botao com contorno",
+        r'''    corner(btn, L.fieldR)
+''',
+        r'''    corner(btn, L.fieldR)
+    stroke(btn, COL.white, TR.edge, 1)
+''',
+    ),
+    (
+        "input com contorno",
+        r'''    local box = frame({ Name = "Box", Position = px(0, L.segLabelH), Size = UDim2.new(1, 0, 0, L.fieldH), BackgroundColor3 = COL.white, BackgroundTransparency = TR.fill }, row)
+    corner(box, L.fieldR)
+    local tb = new("TextBox", {''',
+        r'''    local box = frame({ Name = "Box", Position = px(0, L.segLabelH), Size = UDim2.new(1, 0, 0, L.fieldH), BackgroundColor3 = COL.white, BackgroundTransparency = TR.fill }, row)
+    corner(box, L.fieldR)
+    stroke(box, COL.white, TR.edge, 1)
+    local tb = new("TextBox", {''',
+    ),
+    (
+        "linha de config em caixa",
+        r'''        local row = frame({ Name = name, Size = UDim2.new(1, 0, 0, L.configRowH), BackgroundColor3 = COL.black, BackgroundTransparency = TR.card, LayoutOrder = index }, tab.left)''',
+        r'''        local row = frame({ Name = name, Size = UDim2.new(1, 0, 0, L.configRowH), BackgroundColor3 = COL.card, BackgroundTransparency = 0, LayoutOrder = index }, tab.left)''',
+    ),
+    (
+        "hover da linha de config",
+        r'''            row.BackgroundColor3 = mixColor(COL.black, COL.white, v)
+            row.BackgroundTransparency = lerp(TR.card, TR.fillHot, v)''',
+        r'''            row.BackgroundColor3 = mixColor(COL.card, COL.white, v)
+            row.BackgroundTransparency = lerp(0, 0.45, v)''',
+    ),
+    (
+        "settings: menu/look",
+        r'''    local menu = tab:Card("Menu", "Section description", { side = "left" })
+    local key = menu:Keybind("Menu key", { default = self.menuKey, stateless = true, flag = "sirocco:menu_key" })
+    key.onBind = function(k) self.menuKey = k end
+
+    local look = tab:Card("Look", "Section description", { side = "right" })
+    look:Color("Accent color", { default = self.accent, opacity = false, flag = "sirocco:accent", callback = function(c) self:SetAccent(c) end })
+    look:Slider("Glass opacity", { min = 40, max = 100, default = self.opacity, format = "%.0f%%", flag = "sirocco:opacity", callback = function(v) self:SetOpacity(v) end })
+    look:Slider("Blur", { min = 2, max = 5, default = self.blur, format = "%.0f", flag = "sirocco:blur", callback = function(v) self:SetBlur(v) end })''',
+        r'''    local menu = tab:Card("Menu", "Tecla que abre e fecha o menu (RightShift tambem fecha)", { side = "left" })
+    local key = menu:Keybind("Menu key", { default = self.menuKey, stateless = true, flag = "sirocco:menu_key" })
+    key.onBind = function(k) self.menuKey = k end
+
+    local look = tab:Card("Look", "Cor de destaque e opacidade do painel (100% = solido)", { side = "right" })
+    look:Color("Accent color", { default = self.accent, opacity = false, flag = "sirocco:accent", callback = function(c) self:SetAccent(c) end })
+    look:Slider("Opacity", { min = 40, max = 100, default = self.opacity, format = "%.0f%%", flag = "sirocco:opacity", callback = function(v) self:SetOpacity(v) end })
+    look:Slider("Blur", { min = 0, max = 5, default = self.blur, format = "%.0f", flag = "sirocco:blur", callback = function(v) self:SetBlur(v) end })''',
+    ),
+]
+
+
+def square_theme(lib: str) -> str:
+    for name, old, new in SQUARE_THEME:
+        n = lib.count(old)
+        if n != 1:
+            raise SystemExit(f"ABORT: tema quadrado '{name}': esperava 1 trecho, achei {n}")
+        lib = lib.replace(old, new)
+    return lib
+
+
 def load_sirocco() -> str:
     raw = SRC.read_bytes().decode("utf-8").replace("\r\n", "\n")
     lines = raw.split("\n")
@@ -1898,6 +2128,7 @@ def load_sirocco() -> str:
     if lines[SIROCCO_LAST - 1] != "end" or lines[SIROCCO_LAST - 2] != "    return __siroccoCache":
         raise SystemExit("ABORT: fim da lib Sirocco nao esta nas linhas 3144/3145")
     lib = "\n".join(lines[SIROCCO_FIRST - 1:SIROCCO_LAST])
+    lib = square_theme(lib)
     # tira o nome antigo que sobrou nos comentarios/avisos da camada de compatibilidade
     lib = lib.replace("(usados pelas groupboxes do Wyse)", "(usados pelas groupboxes)")
     lib = lib.replace("o script Wyse chama", "o script chama")

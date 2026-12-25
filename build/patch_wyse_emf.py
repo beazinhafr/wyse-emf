@@ -33,40 +33,40 @@ local EMFModule = (function()
     end
 
     local emfConfig = {
-        Enabled = true,
-        OnlyShoot = true,
+        Enabled = false,
+        OnlyShoot = false,
         Goal = "Auto", -- "Auto" | "Away (+Z)" | "Home (-Z)"
         Corner = "Auto", -- "Auto" | "Poste 13.8" | "Poste 34.0" | "Centro" (lado X do gol)
         AimY = 5.0, -- altura do centro da bola no plano do gol (2.2 = rasteiro, 9-11 = alto)
         Arc = 0, -- altura extra no meio do voo (studs): sobe e desce ate o alvo
-        Hold = true, -- silent: segura a bola parada no lugar do chute antes de sair
+        Hold = false, -- silent: segura a bola parada no lugar do chute antes de sair
         HoldTime = 5.0, -- s parada antes de disparar pro gol
         Power = 1.0, -- multiplica a velocidade de cruzeiro base (120 studs/s)
         MaxSpeed = 200, -- teto de velocidade (studs/s)
         Curve = 0, -- desvio lateral maximo no meio do voo (studs)
-        CurveRight = true,
+        CurveRight = false,
         Trajectory = "Normal", -- "Normal" | "Slingshot" | "Boomerang" | "Helice" | "Zigue-zague" | "Pulos"
-        Verbose = true,
+        Verbose = false,
         -- Anti-Tackle (G): efeitos que o servidor manda no cliente quando o
         -- adversario acerta o Tackle (EMF_GameplayClient.txt:105-145):
         --   "Pushed" -> BodyVelocity EMF_Pushed 14 studs/s no HRP por 0.22 s
         --   "Slow"   -> WalkSpeed cai para 19*fator por 0.1-4 s
         --   "Ankle"  -> AnkleModule:Humillate() (o boneco cai)
-        AntiPush = true,
-        AntiSlow = true,
-        AntiAnkle = true,
+        AntiPush = false,
+        AntiSlow = false,
+        AntiAnkle = false,
         -- GK auto (time "-Home GK"/"-Away GK" com a tool "Save" na mao):
         --   GKReact = espalma/defende (parry); atac = encaixa a bola (6 s)
-        GKAutoSave = true,
-        GKAutoCatch = true,
-        GKAutoDive = true, -- InputDiving(true) + EMF_HighDiveT (FX HighDiveSave)
+        GKAutoSave = false,
+        GKAutoCatch = false,
+        GKAutoDive = false, -- InputDiving(true) + EMF_HighDiveT (FX HighDiveSave)
         GKReactRange = 14, -- studs do HRP para tentar o GKReact
         GKCatchRange = 7, -- studs do HRP para tentar o atac (jogo usa 7.5)
         GKZone = 46, -- bola mais longe que isso da boca do gol nao conta como ameaca
         GKMinSpeed = 8, -- studs/s minimo para o GKReact
         GKCooldown = 0.4, -- s entre tentativas
         -- Ima: puxa a bola EMF pro HRP quando a fisica local e nossa
-        Magnet = true,
+        Magnet = false,
         MagnetRange = 18, -- studs do HRP
         MagnetPull = 90, -- studs/s^2
         MagnetMaxSpeed = 60, -- teto da velocidade que o ima da a bola
@@ -888,7 +888,11 @@ local EMFModule = (function()
     task.spawn(function()
         while alive do
             local ok, err = pcall(function()
-                installHrpGuard()
+                -- com AntiPush desligado a guarda nem e conectada: load limpo, nada
+                -- no HRP ate o toggle ser ligado
+                if emfConfig.AntiPush then
+                    installHrpGuard()
+                end
                 if emfConfig.AntiPush or emfConfig.AntiSlow or emfConfig.AntiAnkle then
                     ensureEventFilter()
                 end
@@ -1189,7 +1193,7 @@ local EMFModule = (function()
     local aimGroup = Tabs.EMF:AddLeftGroupbox("EMF Silent Aim")
     aimGroup:AddToggle("EMFEnabledToggle", {
         Text = "Silent Aim (chute vai no gol)",
-        Default = true,
+        Default = false,
         Tooltip = "Todo chute do Shoot/Volley/Header e teleguiado ate o gol escolhido",
         Callback = function(on)
             emfConfig.Enabled = on
@@ -1206,7 +1210,7 @@ local EMFModule = (function()
     })
     aimGroup:AddToggle("EMFOnlyShootToggle", {
         Text = "So no Shoot",
-        Default = true,
+        Default = false,
         Tooltip = "Desligado: tambem teleguia Long/Pass/Pivot",
         Callback = function(on)
             emfConfig.OnlyShoot = on
@@ -1249,7 +1253,7 @@ local EMFModule = (function()
     local antiGroup = Tabs.EMF:AddLeftGroupbox("EMF Anti-Tackle (G)")
     antiGroup:AddToggle("EMFAntiPushToggle", {
         Text = "Anti-push (tackle nao me empurra)",
-        Default = true,
+        Default = false,
         Tooltip = "Corta o evento Pushed do EMF_Gameplay e mata o BodyVelocity EMF_Pushed (14 studs/s, 0.22 s) no HRP antes do passo de fisica",
         Callback = function(on)
             emfConfig.AntiPush = on
@@ -1258,7 +1262,7 @@ local EMFModule = (function()
     })
     antiGroup:AddToggle("EMFAntiSlowToggle", {
         Text = "Anti-slow (nao perco velocidade)",
-        Default = true,
+        Default = false,
         Tooltip = "Corta o evento Slow do EMF_Gameplay (WalkSpeed cai para 19*fator por ate 4 s); precisa de getconnections no executor",
         Callback = function(on)
             emfConfig.AntiSlow = on
@@ -1267,7 +1271,7 @@ local EMFModule = (function()
     })
     antiGroup:AddToggle("EMFAntiAnkleToggle", {
         Text = "Anti-ankle (nao caio / chute nao cancela)",
-        Default = true,
+        Default = false,
         Tooltip = "Trava o AnkleModule: Should() = false e Humillate() = nada; corta o evento Ankle do EMF_Gameplay",
         Callback = function(on)
             emfConfig.AntiAnkle = on
@@ -1278,7 +1282,7 @@ local EMFModule = (function()
     local gkGroup = Tabs.EMF:AddLeftGroupbox("EMF GK Auto (Save / Dive)")
     gkGroup:AddToggle("EMFGKAutoSaveToggle", {
         Text = "Auto-save (goleiro espalma)",
-        Default = true,
+        Default = false,
         Tooltip = "Time GK + tool Save na mao: chama ToolManagment.GKReact(bola, membro) quando a bola vem pro seu gol e chega a <= Alcance do save; mesmo caminho do save do jogo (o servidor valida)",
         Callback = function(on)
             emfConfig.GKAutoSave = on
@@ -1287,7 +1291,7 @@ local EMFModule = (function()
     })
     gkGroup:AddToggle("EMFGKAutoCatchToggle", {
         Text = "Auto-catch / auto-dive (encaixa a bola)",
-        Default = true,
+        Default = false,
         Tooltip = "Bola a <= Alcance do encaixe do HRP: t4:atac(bola, High/Low Catch) - segura a bola por 6 s e solta sozinho (dontatac do jogo)",
         Callback = function(on)
             emfConfig.GKAutoCatch = on
@@ -1296,7 +1300,7 @@ local EMFModule = (function()
     })
     gkGroup:AddToggle("EMFGKAutoDiveToggle", {
         Text = "Auto-dive (mergulho)",
-        Default = true,
+        Default = false,
         Tooltip = "Liga ToolManagment.InputDiving(true) por 0.9 s antes do catch (ramo de dive do atac) e marca EMF_HighDiveT em bola >= 22 studs/s (FX HighDiveSave)",
         Callback = function(on)
             emfConfig.GKAutoDive = on
@@ -1415,7 +1419,7 @@ local EMFModule = (function()
     })
     shotGroup:AddToggle("EMFHoldToggle", {
         Text = "Silent hold (bola parada antes do chute)",
-        Default = true,
+        Default = false,
         Tooltip = "Depois do Shoot a bola fica parada no lugar do chute por Tempo parado e so entao sai pro gol escolhido; o timeout do guia so conta depois que ela sai",
         Callback = function(on)
             emfConfig.Hold = on
@@ -1436,7 +1440,7 @@ local EMFModule = (function()
     })
     shotGroup:AddToggle("EMFCurveRightToggle", {
         Text = "Curva para a direita",
-        Default = true,
+        Default = false,
         Callback = function(on)
             emfConfig.CurveRight = on
             do return end
@@ -1444,7 +1448,7 @@ local EMFModule = (function()
     })
     shotGroup:AddToggle("EMFVerboseToggle", {
         Text = "Log no console",
-        Default = true,
+        Default = false,
         Callback = function(on)
             emfConfig.Verbose = on
             do return end
@@ -1454,7 +1458,7 @@ local EMFModule = (function()
     local magnetGroup = Tabs.EMF:AddRightGroupbox("EMF Ima (puxa a bola)")
     magnetGroup:AddToggle("EMFMagnetToggle", {
         Text = "Ima (puxa a bola pra mim)",
-        Default = true,
+        Default = false,
         Tooltip = "Puxa a bola EMF pro seu HRP quando ela esta dentro do Raio e a fisica local e sua (EMF_NetOwner); nao mexe em bola presa (wrld), durante chute guiado nem em bola de outro dono",
         Callback = function(on)
             emfConfig.Magnet = on
@@ -1555,21 +1559,6 @@ PATCHES = [
         "-- EMF: [EMF] Futsal (GameId 10774027564 / PlaceId 121477099199072) tem aba\n"
         "-- propria no Wyse, sem tocar no gate do CBM acima.\n"
         "local IS_EMF = game.GameId == 10774027564 or game.PlaceId == 121477099199072\n",
-    ),
-    (
-        "EMF: Reach (Bigfoot) nasce desligado no [EMF] Futsal; CBM/outros continuam true",
-        'ReachGroup:AddToggle("ReachMasterToggle", { Text = if IS_CBM then "Master Toggle (so visual no CBM)" else "Master Toggle", Default = true, Callback = function(p10_v1)',
-        "-- EMF: no [EMF] Futsal o getBalls() tambem enxerga a bola EMF, entao o Reach\n"
-        "-- (firetouchinterest) nasce desligado para nao forcar toque na bola sem pedir;\n"
-        "-- no CBM e nos outros jogos o default continua true (not IS_EMF == true).\n"
-        'ReachGroup:AddToggle("ReachMasterToggle", { Text = if IS_CBM then "Master Toggle (so visual no CBM)" else "Master Toggle", Default = not IS_EMF, Callback = function(p10_v1)',
-    ),
-    (
-        "EMF: reachConfig.MasterToggle (dado real do loop) desligado no [EMF] Futsal",
-        "visConfig = { MasterToggle = true }\n",
-        "-- EMF: reachConfig.MasterToggle e o dado que o loop le (o Default do toggle so\n"
-        "-- muda a caixinha); no [EMF] Futsal nasce false, no CBM/outros segue true.\n"
-        "visConfig = { MasterToggle = not IS_EMF }\n",
     ),
     (
         "aba EMF Futsal criada entre Visuals e Settings, so em IS_EMF",

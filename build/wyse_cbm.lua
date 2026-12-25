@@ -2917,7 +2917,7 @@ end
 function Sirocco.Obsidian()
     local Library = {
         Options = {}, Toggles = {}, Theme = {}, KeybindFrame = { Visible = false },
-        ForceCheckbox = false, ShowToggleFrameInKeybinds = true, ShowCustomCursor = true, NotifySide = "Right",
+        ForceCheckbox = false, ShowToggleFrameInKeybinds = true, ShowCustomCursor = false, NotifySide = "Right",
     }
     -- ScreenGui vazio de proposito: o script recolore "tudo que parece accent" nesse gui e isso brigaria com a Sirocco
     Library.ScreenGui = Instance.new("ScreenGui")
@@ -3299,7 +3299,7 @@ pcall(function()
         end
         do return end
     end)
-Window = Library:CreateWindow({ Title = "Wyse", Footer = "By: cometzf", Icon = 101944297121165, NotifySide = "Right", ShowCustomCursor = true })
+Window = Library:CreateWindow({ Title = "Wyse", Footer = "By: cometzf", Icon = 101944297121165, NotifySide = "Right", ShowCustomCursor = false })
 applyMonoTheme()
 pcall(function()
         Window:Toggle()
@@ -3701,7 +3701,9 @@ VisualizerOutline.Color3 = ColMidGray
 VisualizerOutline.Transparency = 0.15
 VisualizerOutline.Adornee = nil
 VisualizerOutline.Parent = workspace
-visConfig = { MasterToggle = true }
+-- Load limpo: reachConfig.MasterToggle e o dado que o loop le (o Default do toggle so
+-- muda a caixinha); nasce false, igual ao toggle.
+visConfig = { MasterToggle = false }
 moveConfig = false
 visConfig.Infinite = moveConfig
 visConfig.CompReach = moveConfig
@@ -3715,10 +3717,10 @@ visConfig.OffsetX = moveConfig
 visConfig.OffsetY = moveConfig
 visConfig.OffsetZ = moveConfig
 reachConfig = visConfig
-visConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = true }
+visConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = false }
 -- Reach Ball: hitbox independente, fica em cima da bola (não depende do Reach do corpo)
 local ballReachConfig = { MasterToggle = false, Size = 6, OffsetX = 0, OffsetY = 0, OffsetZ = 0, MaxDist = 0, CustomSize = false, SizeX = 6, SizeY = 7, SizeZ = 6 }
-local ballVisConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = true }
+local ballVisConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = false }
 autoguardConfig = {}
 smoothState = false
 autoguardConfig.infJump = smoothState
@@ -3848,7 +3850,10 @@ Tabs.Character = Window:AddTab("Player", "user")
 Tabs.Visuals = Window:AddTab("Visuals", "eye")
 Tabs.Config = Window:AddTab("Settings", "settings")
 ReachGroup = Tabs.Reach:AddLeftGroupbox("Bigfoot")
-ReachGroup:AddToggle("ReachMasterToggle", { Text = if IS_CBM then "Master Toggle (so visual no CBM)" else "Master Toggle", Default = true, Callback = function(p10_v1)
+-- Load limpo: nenhum toggle nasce ligado. O Reach (firetouchinterest) comecava agindo
+-- sozinho porque este Master Toggle nascia true (o dado real, reachConfig.MasterToggle,
+-- tambem nasce false mais abaixo).
+ReachGroup:AddToggle("ReachMasterToggle", { Text = if IS_CBM then "Master Toggle (so visual no CBM)" else "Master Toggle", Default = false, Callback = function(p10_v1)
         reachConfig.MasterToggle = p10_v1
         do return end
     end }):AddKeyPicker("ReachMasterKeybind", { Default = "None", Text = "Reach Toggle", SyncToggleState = true, Mode = "Toggle" })
@@ -3903,7 +3908,7 @@ VisualizerGroup:AddSlider("VisualizerTransparency", { Text = "Transparency", Def
 VisualizerGroup:AddDropdown("VisualizerStyle", { Values = { "Contorno + Vidro", "Vidro (ForceField)", "Contorno" }, Default = "Contorno + Vidro", Text = "Estilo", Callback = function(p_name)
         visConfig.Style = p_name
     end })
-VisualizerGroup:AddToggle("VisualizerPulse", { Text = "Pulso suave", Default = true, Tooltip = "A transparência respira devagar, fica mais fácil de enxergar", Callback = function(p_on)
+VisualizerGroup:AddToggle("VisualizerPulse", { Text = "Pulso suave", Default = false, Tooltip = "A transparência respira devagar, fica mais fácil de enxergar", Callback = function(p_on)
         visConfig.Pulse = p_on
     end })
 local BallReachGroup = Tabs.ReachBall:AddLeftGroupbox("Reach Ball")
@@ -3949,7 +3954,7 @@ BallVisGroup:AddSlider("BallVisualizerTransparency", { Text = "Transparency", De
 BallVisGroup:AddDropdown("BallVisualizerStyle", { Values = { "Contorno + Vidro", "Vidro (ForceField)", "Contorno" }, Default = "Contorno + Vidro", Text = "Estilo", Callback = function(p_name)
         ballVisConfig.Style = p_name
     end })
-BallVisGroup:AddToggle("BallVisualizerPulse", { Text = "Pulso suave", Default = true, Callback = function(p_on)
+BallVisGroup:AddToggle("BallVisualizerPulse", { Text = "Pulso suave", Default = false, Callback = function(p_on)
         ballVisConfig.Pulse = p_on
     end })
 BallESPGroup = Tabs.Ball:AddLeftGroupbox("Ball ESP")
@@ -4056,8 +4061,9 @@ task.spawn(function()
 -- [Ball Predict] porta do Vea Hub (track/lsq/flight/sim + renderer neon) adaptada as bolas do Wyse
 -- fisica: 60 Hz (tracker amostrado todo frame), gravidade efetiva (BodyForce), drag, hold de 0.31 s
 -- (BodyVelocity/impulso), curva lateral medida + estimativa por sidespin limitada, atrito e quique 0.61
--- CBM: no HUB o preditor nasce ligado e com o Goal Indicator; nos outros jogos, defaults originais.
-ballPredictConfig = if IS_CBM then { Enabled = true, Color = ColPureWhite, Time = 2.5, Size = 1, GoalMark = true } else { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1 }
+-- Load limpo: o preditor nao liga sozinho em jogo nenhum. O Goal Indicator (so CBM)
+-- existe como toggle mas nasce false.
+ballPredictConfig = if IS_CBM then { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1, GoalMark = false } else { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1 }
 do
     local PRED_UP, PRED_FLAT = Vector3.yAxis, Vector3.new(1, 0, 1)
     local PRED_DT, PRED_DRAG = 1 / 60, math.exp(-0.115 / 60)
@@ -4820,13 +4826,8 @@ do
         end
     end
 end
--- CBM: o original so chamava syncBallPredict no callback do toggle; no HUB liga junto com o script.
-if IS_CBM then
-    ballPredictConfig.Enabled = true
-    syncBallPredict()
-end
 BallPredictGroup = Tabs.Ball:AddRightGroupbox("Ball Predict")
-BallPredictGroup:AddToggle("BallPredictToggle", { Text = "Ball Predict", Default = IS_CBM, Callback = function(p_on)
+BallPredictGroup:AddToggle("BallPredictToggle", { Text = "Ball Predict", Default = false, Callback = function(p_on)
         ballPredictConfig.Enabled = p_on
         syncBallPredict()
         do return end
@@ -4843,7 +4844,7 @@ BallPredictGroup:AddSlider("BallPredictSize", { Text = "Predict Size", Default =
         do return end
     end })
 if IS_CBM then
-BallPredictGroup:AddToggle("GoalMarkToggle", { Text = "Goal Indicator", Default = true, Tooltip = "Bolinha no ponto onde a bola cruza a linha do gol (verde = entra, vermelho = nao entra)", Callback = function(p_on)
+BallPredictGroup:AddToggle("GoalMarkToggle", { Text = "Goal Indicator", Default = false, Tooltip = "Bolinha no ponto onde a bola cruza a linha do gol (verde = entra, vermelho = nao entra)", Callback = function(p_on)
         ballPredictConfig.GoalMark = p_on
         do return end
     end })
@@ -4855,7 +4856,7 @@ end
 -- Curva: medida pela aceleracao lateral (acc.right, >0 = direita) depois do hold pos-chute;
 --   durante o hold (BodyVelocity ou 0.31 s apos chute) usa a estimativa do Vea pelo sidespin (omega.Y)
 BallCurveGroup = Tabs.Ball:AddRightGroupbox("Curve Detector")
-ballCurveConfig = { Enabled = false, Badge = true }
+ballCurveConfig = { Enabled = false, Badge = false }
 local curveRowSpin, curveRowSide, curveRowCurve
 do
     local UP, FLAT = Vector3.yAxis, Vector3.new(1, 0, 1)
@@ -5238,7 +5239,7 @@ BallCurveGroup:AddToggle("BallCurveToggle", { Text = "Curve Detector", Default =
         syncBallCurve()
         do return end
     end })
-BallCurveGroup:AddToggle("BallCurveBadge", { Text = "Legenda na bola", Default = true, Callback = function(p_on)
+BallCurveGroup:AddToggle("BallCurveBadge", { Text = "Legenda na bola", Default = false, Callback = function(p_on)
         ballCurveConfig.Badge = p_on
         syncBallCurve()
         do return end
@@ -5291,9 +5292,8 @@ AutoguardToggle = AutoguardGroup:AddToggle("AutoguardToggle", { Text = "Enabled"
         setAutoguard(p53_v1)
         do return end
     end })
--- CBM: no HUB o autoguard nascia preso no Alt em todo load; o Alt disparava o toggle sem
--- querer. No CBM a tecla nasce None; fora do CBM fica LeftAlt como no original.
-AutoguardToggle:AddKeyPicker("AutoguardKeybind", { Default = if IS_CBM then "None" else "LeftAlt", Text = "Toggle Key", SyncToggleState = true, Mode = "Toggle" })
+-- Autoguard: keybind removida (o LeftAlt disparava o toggle sem querer); liga/desliga
+-- so pela caixinha do menu.
 AutoguardGroup:AddDivider()
 AutoguardGroup:AddSlider("AGFollowDist", { Text = "Follow Distance", Default = 1.8, Min = 0.5, Max = 2, Rounding = 1, Callback = function(p18_v1)
         autoguardConfig.followDistance = p18_v1
@@ -6652,7 +6652,7 @@ SkyboxGroup:AddInput("SkyboxCustomId", { Text = "Custom ID", Default = "", Numer
     end })
 -- Auto Leg (importado do script antigo): troca o pé R/L conforme o lado da bola.
 -- Depende do módulo ToolManagement na Backpack e da GUI "Start" do jogo antigo; só a identificação da bola mudou.
-local AutoLeg = { enabled = false, debug = true, conn = nil, modInst = nil, mod = nil, nextAt = 0, lastSwitch = -math.huge, lastMsg = nil, lastAt = -math.huge }
+local AutoLeg = { enabled = false, debug = false, conn = nil, modInst = nil, mod = nil, nextAt = 0, lastSwitch = -math.huge, lastMsg = nil, lastAt = -math.huge }
 -- CBM: o pe fica no modulo cliente ReplicatedStorage.ClientModules.MechanicsModule (o mesmo
 -- que as ferramentas leem em OnPress via GetFoot e que a tecla LegSwitch chama via SwitchFoot).
 -- O ToolManagement da Backpack (jogo antigo) segue como fallback e e o unico caminho fora do CBM.
@@ -6863,7 +6863,7 @@ AutoLegGroup:AddToggle("AutoLegToggle", { Text = "Auto Switch Leg", Default = fa
             AutoLeg.report(ok and res or ("erro: " .. tostring(res)))
         end)
     end })
-AutoLegGroup:AddToggle("AutoLegDebug", { Text = "Avisos de diagnóstico", Default = true, Tooltip = "Mostra na tela o motivo de o Auto Leg trocar ou não", Callback = function(p_on)
+AutoLegGroup:AddToggle("AutoLegDebug", { Text = "Avisos de diagnóstico", Default = false, Tooltip = "Mostra na tela o motivo de o Auto Leg trocar ou não", Callback = function(p_on)
         AutoLeg.debug = p_on
     end })
 CharConfigGroup = Tabs.Config:AddLeftGroupbox("Character")
@@ -6961,7 +6961,7 @@ MenuGroup:AddToggle("KeybindMenuOpen", { Default = Library.KeybindFrame.Visible,
         Library.KeybindFrame.Visible = p29_v1
         do return end
     end })
-MenuGroup:AddToggle("ShowCustomCursor", { Text = "Custom Cursor", Default = true, Callback = function(p1_v1)
+MenuGroup:AddToggle("ShowCustomCursor", { Text = "Custom Cursor", Default = false, Callback = function(p1_v1)
         Library.ShowCustomCursor = p1_v1
         do return end
     end })

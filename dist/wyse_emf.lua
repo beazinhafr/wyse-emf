@@ -2920,7 +2920,7 @@ end
 function Sirocco.Obsidian()
     local Library = {
         Options = {}, Toggles = {}, Theme = {}, KeybindFrame = { Visible = false },
-        ForceCheckbox = false, ShowToggleFrameInKeybinds = true, ShowCustomCursor = true, NotifySide = "Right",
+        ForceCheckbox = false, ShowToggleFrameInKeybinds = true, ShowCustomCursor = false, NotifySide = "Right",
     }
     -- ScreenGui vazio de proposito: o script recolore "tudo que parece accent" nesse gui e isso brigaria com a Sirocco
     Library.ScreenGui = Instance.new("ScreenGui")
@@ -3302,7 +3302,7 @@ pcall(function()
         end
         do return end
     end)
-Window = Library:CreateWindow({ Title = "Wyse", Footer = "By: cometzf", Icon = 101944297121165, NotifySide = "Right", ShowCustomCursor = true })
+Window = Library:CreateWindow({ Title = "Wyse", Footer = "By: cometzf", Icon = 101944297121165, NotifySide = "Right", ShowCustomCursor = false })
 applyMonoTheme()
 pcall(function()
         Window:Toggle()
@@ -3704,9 +3704,9 @@ VisualizerOutline.Color3 = ColMidGray
 VisualizerOutline.Transparency = 0.15
 VisualizerOutline.Adornee = nil
 VisualizerOutline.Parent = workspace
--- EMF: reachConfig.MasterToggle e o dado que o loop le (o Default do toggle so
--- muda a caixinha); no [EMF] Futsal nasce false, no CBM/outros segue true.
-visConfig = { MasterToggle = not IS_EMF }
+-- Load limpo: reachConfig.MasterToggle e o dado que o loop le (o Default do toggle so
+-- muda a caixinha); nasce false, igual ao toggle.
+visConfig = { MasterToggle = false }
 moveConfig = false
 visConfig.Infinite = moveConfig
 visConfig.CompReach = moveConfig
@@ -3720,10 +3720,10 @@ visConfig.OffsetX = moveConfig
 visConfig.OffsetY = moveConfig
 visConfig.OffsetZ = moveConfig
 reachConfig = visConfig
-visConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = true }
+visConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = false }
 -- Reach Ball: hitbox independente, fica em cima da bola (não depende do Reach do corpo)
 local ballReachConfig = { MasterToggle = false, Size = 6, OffsetX = 0, OffsetY = 0, OffsetZ = 0, MaxDist = 0, CustomSize = false, SizeX = 6, SizeY = 7, SizeZ = 6 }
-local ballVisConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = true }
+local ballVisConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = false }
 autoguardConfig = {}
 smoothState = false
 autoguardConfig.infJump = smoothState
@@ -3868,40 +3868,40 @@ local EMFModule = (function()
     end
 
     local emfConfig = {
-        Enabled = true,
-        OnlyShoot = true,
+        Enabled = false,
+        OnlyShoot = false,
         Goal = "Auto", -- "Auto" | "Away (+Z)" | "Home (-Z)"
         Corner = "Auto", -- "Auto" | "Poste 13.8" | "Poste 34.0" | "Centro" (lado X do gol)
         AimY = 5.0, -- altura do centro da bola no plano do gol (2.2 = rasteiro, 9-11 = alto)
         Arc = 0, -- altura extra no meio do voo (studs): sobe e desce ate o alvo
-        Hold = true, -- silent: segura a bola parada no lugar do chute antes de sair
+        Hold = false, -- silent: segura a bola parada no lugar do chute antes de sair
         HoldTime = 5.0, -- s parada antes de disparar pro gol
         Power = 1.0, -- multiplica a velocidade de cruzeiro base (120 studs/s)
         MaxSpeed = 200, -- teto de velocidade (studs/s)
         Curve = 0, -- desvio lateral maximo no meio do voo (studs)
-        CurveRight = true,
+        CurveRight = false,
         Trajectory = "Normal", -- "Normal" | "Slingshot" | "Boomerang" | "Helice" | "Zigue-zague" | "Pulos"
-        Verbose = true,
+        Verbose = false,
         -- Anti-Tackle (G): efeitos que o servidor manda no cliente quando o
         -- adversario acerta o Tackle (EMF_GameplayClient.txt:105-145):
         --   "Pushed" -> BodyVelocity EMF_Pushed 14 studs/s no HRP por 0.22 s
         --   "Slow"   -> WalkSpeed cai para 19*fator por 0.1-4 s
         --   "Ankle"  -> AnkleModule:Humillate() (o boneco cai)
-        AntiPush = true,
-        AntiSlow = true,
-        AntiAnkle = true,
+        AntiPush = false,
+        AntiSlow = false,
+        AntiAnkle = false,
         -- GK auto (time "-Home GK"/"-Away GK" com a tool "Save" na mao):
         --   GKReact = espalma/defende (parry); atac = encaixa a bola (6 s)
-        GKAutoSave = true,
-        GKAutoCatch = true,
-        GKAutoDive = true, -- InputDiving(true) + EMF_HighDiveT (FX HighDiveSave)
+        GKAutoSave = false,
+        GKAutoCatch = false,
+        GKAutoDive = false, -- InputDiving(true) + EMF_HighDiveT (FX HighDiveSave)
         GKReactRange = 14, -- studs do HRP para tentar o GKReact
         GKCatchRange = 7, -- studs do HRP para tentar o atac (jogo usa 7.5)
         GKZone = 46, -- bola mais longe que isso da boca do gol nao conta como ameaca
         GKMinSpeed = 8, -- studs/s minimo para o GKReact
         GKCooldown = 0.4, -- s entre tentativas
         -- Ima: puxa a bola EMF pro HRP quando a fisica local e nossa
-        Magnet = true,
+        Magnet = false,
         MagnetRange = 18, -- studs do HRP
         MagnetPull = 90, -- studs/s^2
         MagnetMaxSpeed = 60, -- teto da velocidade que o ima da a bola
@@ -4723,7 +4723,11 @@ local EMFModule = (function()
     task.spawn(function()
         while alive do
             local ok, err = pcall(function()
-                installHrpGuard()
+                -- com AntiPush desligado a guarda nem e conectada: load limpo, nada
+                -- no HRP ate o toggle ser ligado
+                if emfConfig.AntiPush then
+                    installHrpGuard()
+                end
                 if emfConfig.AntiPush or emfConfig.AntiSlow or emfConfig.AntiAnkle then
                     ensureEventFilter()
                 end
@@ -5024,7 +5028,7 @@ local EMFModule = (function()
     local aimGroup = Tabs.EMF:AddLeftGroupbox("EMF Silent Aim")
     aimGroup:AddToggle("EMFEnabledToggle", {
         Text = "Silent Aim (chute vai no gol)",
-        Default = true,
+        Default = false,
         Tooltip = "Todo chute do Shoot/Volley/Header e teleguiado ate o gol escolhido",
         Callback = function(on)
             emfConfig.Enabled = on
@@ -5041,7 +5045,7 @@ local EMFModule = (function()
     })
     aimGroup:AddToggle("EMFOnlyShootToggle", {
         Text = "So no Shoot",
-        Default = true,
+        Default = false,
         Tooltip = "Desligado: tambem teleguia Long/Pass/Pivot",
         Callback = function(on)
             emfConfig.OnlyShoot = on
@@ -5084,7 +5088,7 @@ local EMFModule = (function()
     local antiGroup = Tabs.EMF:AddLeftGroupbox("EMF Anti-Tackle (G)")
     antiGroup:AddToggle("EMFAntiPushToggle", {
         Text = "Anti-push (tackle nao me empurra)",
-        Default = true,
+        Default = false,
         Tooltip = "Corta o evento Pushed do EMF_Gameplay e mata o BodyVelocity EMF_Pushed (14 studs/s, 0.22 s) no HRP antes do passo de fisica",
         Callback = function(on)
             emfConfig.AntiPush = on
@@ -5093,7 +5097,7 @@ local EMFModule = (function()
     })
     antiGroup:AddToggle("EMFAntiSlowToggle", {
         Text = "Anti-slow (nao perco velocidade)",
-        Default = true,
+        Default = false,
         Tooltip = "Corta o evento Slow do EMF_Gameplay (WalkSpeed cai para 19*fator por ate 4 s); precisa de getconnections no executor",
         Callback = function(on)
             emfConfig.AntiSlow = on
@@ -5102,7 +5106,7 @@ local EMFModule = (function()
     })
     antiGroup:AddToggle("EMFAntiAnkleToggle", {
         Text = "Anti-ankle (nao caio / chute nao cancela)",
-        Default = true,
+        Default = false,
         Tooltip = "Trava o AnkleModule: Should() = false e Humillate() = nada; corta o evento Ankle do EMF_Gameplay",
         Callback = function(on)
             emfConfig.AntiAnkle = on
@@ -5113,7 +5117,7 @@ local EMFModule = (function()
     local gkGroup = Tabs.EMF:AddLeftGroupbox("EMF GK Auto (Save / Dive)")
     gkGroup:AddToggle("EMFGKAutoSaveToggle", {
         Text = "Auto-save (goleiro espalma)",
-        Default = true,
+        Default = false,
         Tooltip = "Time GK + tool Save na mao: chama ToolManagment.GKReact(bola, membro) quando a bola vem pro seu gol e chega a <= Alcance do save; mesmo caminho do save do jogo (o servidor valida)",
         Callback = function(on)
             emfConfig.GKAutoSave = on
@@ -5122,7 +5126,7 @@ local EMFModule = (function()
     })
     gkGroup:AddToggle("EMFGKAutoCatchToggle", {
         Text = "Auto-catch / auto-dive (encaixa a bola)",
-        Default = true,
+        Default = false,
         Tooltip = "Bola a <= Alcance do encaixe do HRP: t4:atac(bola, High/Low Catch) - segura a bola por 6 s e solta sozinho (dontatac do jogo)",
         Callback = function(on)
             emfConfig.GKAutoCatch = on
@@ -5131,7 +5135,7 @@ local EMFModule = (function()
     })
     gkGroup:AddToggle("EMFGKAutoDiveToggle", {
         Text = "Auto-dive (mergulho)",
-        Default = true,
+        Default = false,
         Tooltip = "Liga ToolManagment.InputDiving(true) por 0.9 s antes do catch (ramo de dive do atac) e marca EMF_HighDiveT em bola >= 22 studs/s (FX HighDiveSave)",
         Callback = function(on)
             emfConfig.GKAutoDive = on
@@ -5250,7 +5254,7 @@ local EMFModule = (function()
     })
     shotGroup:AddToggle("EMFHoldToggle", {
         Text = "Silent hold (bola parada antes do chute)",
-        Default = true,
+        Default = false,
         Tooltip = "Depois do Shoot a bola fica parada no lugar do chute por Tempo parado e so entao sai pro gol escolhido; o timeout do guia so conta depois que ela sai",
         Callback = function(on)
             emfConfig.Hold = on
@@ -5271,7 +5275,7 @@ local EMFModule = (function()
     })
     shotGroup:AddToggle("EMFCurveRightToggle", {
         Text = "Curva para a direita",
-        Default = true,
+        Default = false,
         Callback = function(on)
             emfConfig.CurveRight = on
             do return end
@@ -5279,7 +5283,7 @@ local EMFModule = (function()
     })
     shotGroup:AddToggle("EMFVerboseToggle", {
         Text = "Log no console",
-        Default = true,
+        Default = false,
         Callback = function(on)
             emfConfig.Verbose = on
             do return end
@@ -5289,7 +5293,7 @@ local EMFModule = (function()
     local magnetGroup = Tabs.EMF:AddRightGroupbox("EMF Ima (puxa a bola)")
     magnetGroup:AddToggle("EMFMagnetToggle", {
         Text = "Ima (puxa a bola pra mim)",
-        Default = true,
+        Default = false,
         Tooltip = "Puxa a bola EMF pro seu HRP quando ela esta dentro do Raio e a fisica local e sua (EMF_NetOwner); nao mexe em bola presa (wrld), durante chute guiado nem em bola de outro dono",
         Callback = function(on)
             emfConfig.Magnet = on
@@ -5380,10 +5384,10 @@ local EMFModule = (function()
     }
 end)()
 ReachGroup = Tabs.Reach:AddLeftGroupbox("Bigfoot")
--- EMF: no [EMF] Futsal o getBalls() tambem enxerga a bola EMF, entao o Reach
--- (firetouchinterest) nasce desligado para nao forcar toque na bola sem pedir;
--- no CBM e nos outros jogos o default continua true (not IS_EMF == true).
-ReachGroup:AddToggle("ReachMasterToggle", { Text = if IS_CBM then "Master Toggle (so visual no CBM)" else "Master Toggle", Default = not IS_EMF, Callback = function(p10_v1)
+-- Load limpo: nenhum toggle nasce ligado. O Reach (firetouchinterest) comecava agindo
+-- sozinho porque este Master Toggle nascia true (o dado real, reachConfig.MasterToggle,
+-- tambem nasce false mais abaixo).
+ReachGroup:AddToggle("ReachMasterToggle", { Text = if IS_CBM then "Master Toggle (so visual no CBM)" else "Master Toggle", Default = false, Callback = function(p10_v1)
         reachConfig.MasterToggle = p10_v1
         do return end
     end }):AddKeyPicker("ReachMasterKeybind", { Default = "None", Text = "Reach Toggle", SyncToggleState = true, Mode = "Toggle" })
@@ -5438,7 +5442,7 @@ VisualizerGroup:AddSlider("VisualizerTransparency", { Text = "Transparency", Def
 VisualizerGroup:AddDropdown("VisualizerStyle", { Values = { "Contorno + Vidro", "Vidro (ForceField)", "Contorno" }, Default = "Contorno + Vidro", Text = "Estilo", Callback = function(p_name)
         visConfig.Style = p_name
     end })
-VisualizerGroup:AddToggle("VisualizerPulse", { Text = "Pulso suave", Default = true, Tooltip = "A transparência respira devagar, fica mais fácil de enxergar", Callback = function(p_on)
+VisualizerGroup:AddToggle("VisualizerPulse", { Text = "Pulso suave", Default = false, Tooltip = "A transparência respira devagar, fica mais fácil de enxergar", Callback = function(p_on)
         visConfig.Pulse = p_on
     end })
 local BallReachGroup = Tabs.ReachBall:AddLeftGroupbox("Reach Ball")
@@ -5484,7 +5488,7 @@ BallVisGroup:AddSlider("BallVisualizerTransparency", { Text = "Transparency", De
 BallVisGroup:AddDropdown("BallVisualizerStyle", { Values = { "Contorno + Vidro", "Vidro (ForceField)", "Contorno" }, Default = "Contorno + Vidro", Text = "Estilo", Callback = function(p_name)
         ballVisConfig.Style = p_name
     end })
-BallVisGroup:AddToggle("BallVisualizerPulse", { Text = "Pulso suave", Default = true, Callback = function(p_on)
+BallVisGroup:AddToggle("BallVisualizerPulse", { Text = "Pulso suave", Default = false, Callback = function(p_on)
         ballVisConfig.Pulse = p_on
     end })
 BallESPGroup = Tabs.Ball:AddLeftGroupbox("Ball ESP")
@@ -5591,8 +5595,9 @@ task.spawn(function()
 -- [Ball Predict] porta do Vea Hub (track/lsq/flight/sim + renderer neon) adaptada as bolas do Wyse
 -- fisica: 60 Hz (tracker amostrado todo frame), gravidade efetiva (BodyForce), drag, hold de 0.31 s
 -- (BodyVelocity/impulso), curva lateral medida + estimativa por sidespin limitada, atrito e quique 0.61
--- CBM: no HUB o preditor nasce ligado e com o Goal Indicator; nos outros jogos, defaults originais.
-ballPredictConfig = if IS_CBM then { Enabled = true, Color = ColPureWhite, Time = 2.5, Size = 1, GoalMark = true } else { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1 }
+-- Load limpo: o preditor nao liga sozinho em jogo nenhum. O Goal Indicator (so CBM)
+-- existe como toggle mas nasce false.
+ballPredictConfig = if IS_CBM then { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1, GoalMark = false } else { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1 }
 do
     local PRED_UP, PRED_FLAT = Vector3.yAxis, Vector3.new(1, 0, 1)
     local PRED_DT, PRED_DRAG = 1 / 60, math.exp(-0.115 / 60)
@@ -6355,13 +6360,8 @@ do
         end
     end
 end
--- CBM: o original so chamava syncBallPredict no callback do toggle; no HUB liga junto com o script.
-if IS_CBM then
-    ballPredictConfig.Enabled = true
-    syncBallPredict()
-end
 BallPredictGroup = Tabs.Ball:AddRightGroupbox("Ball Predict")
-BallPredictGroup:AddToggle("BallPredictToggle", { Text = "Ball Predict", Default = IS_CBM, Callback = function(p_on)
+BallPredictGroup:AddToggle("BallPredictToggle", { Text = "Ball Predict", Default = false, Callback = function(p_on)
         ballPredictConfig.Enabled = p_on
         syncBallPredict()
         do return end
@@ -6378,7 +6378,7 @@ BallPredictGroup:AddSlider("BallPredictSize", { Text = "Predict Size", Default =
         do return end
     end })
 if IS_CBM then
-BallPredictGroup:AddToggle("GoalMarkToggle", { Text = "Goal Indicator", Default = true, Tooltip = "Bolinha no ponto onde a bola cruza a linha do gol (verde = entra, vermelho = nao entra)", Callback = function(p_on)
+BallPredictGroup:AddToggle("GoalMarkToggle", { Text = "Goal Indicator", Default = false, Tooltip = "Bolinha no ponto onde a bola cruza a linha do gol (verde = entra, vermelho = nao entra)", Callback = function(p_on)
         ballPredictConfig.GoalMark = p_on
         do return end
     end })
@@ -6390,7 +6390,7 @@ end
 -- Curva: medida pela aceleracao lateral (acc.right, >0 = direita) depois do hold pos-chute;
 --   durante o hold (BodyVelocity ou 0.31 s apos chute) usa a estimativa do Vea pelo sidespin (omega.Y)
 BallCurveGroup = Tabs.Ball:AddRightGroupbox("Curve Detector")
-ballCurveConfig = { Enabled = false, Badge = true }
+ballCurveConfig = { Enabled = false, Badge = false }
 local curveRowSpin, curveRowSide, curveRowCurve
 do
     local UP, FLAT = Vector3.yAxis, Vector3.new(1, 0, 1)
@@ -6773,7 +6773,7 @@ BallCurveGroup:AddToggle("BallCurveToggle", { Text = "Curve Detector", Default =
         syncBallCurve()
         do return end
     end })
-BallCurveGroup:AddToggle("BallCurveBadge", { Text = "Legenda na bola", Default = true, Callback = function(p_on)
+BallCurveGroup:AddToggle("BallCurveBadge", { Text = "Legenda na bola", Default = false, Callback = function(p_on)
         ballCurveConfig.Badge = p_on
         syncBallCurve()
         do return end
@@ -6826,9 +6826,8 @@ AutoguardToggle = AutoguardGroup:AddToggle("AutoguardToggle", { Text = "Enabled"
         setAutoguard(p53_v1)
         do return end
     end })
--- CBM: no HUB o autoguard nascia preso no Alt em todo load; o Alt disparava o toggle sem
--- querer. No CBM a tecla nasce None; fora do CBM fica LeftAlt como no original.
-AutoguardToggle:AddKeyPicker("AutoguardKeybind", { Default = if IS_CBM then "None" else "LeftAlt", Text = "Toggle Key", SyncToggleState = true, Mode = "Toggle" })
+-- Autoguard: keybind removida (o LeftAlt disparava o toggle sem querer); liga/desliga
+-- so pela caixinha do menu.
 AutoguardGroup:AddDivider()
 AutoguardGroup:AddSlider("AGFollowDist", { Text = "Follow Distance", Default = 1.8, Min = 0.5, Max = 2, Rounding = 1, Callback = function(p18_v1)
         autoguardConfig.followDistance = p18_v1
@@ -8187,7 +8186,7 @@ SkyboxGroup:AddInput("SkyboxCustomId", { Text = "Custom ID", Default = "", Numer
     end })
 -- Auto Leg (importado do script antigo): troca o pé R/L conforme o lado da bola.
 -- Depende do módulo ToolManagement na Backpack e da GUI "Start" do jogo antigo; só a identificação da bola mudou.
-local AutoLeg = { enabled = false, debug = true, conn = nil, modInst = nil, mod = nil, nextAt = 0, lastSwitch = -math.huge, lastMsg = nil, lastAt = -math.huge }
+local AutoLeg = { enabled = false, debug = false, conn = nil, modInst = nil, mod = nil, nextAt = 0, lastSwitch = -math.huge, lastMsg = nil, lastAt = -math.huge }
 -- CBM: o pe fica no modulo cliente ReplicatedStorage.ClientModules.MechanicsModule (o mesmo
 -- que as ferramentas leem em OnPress via GetFoot e que a tecla LegSwitch chama via SwitchFoot).
 -- O ToolManagement da Backpack (jogo antigo) segue como fallback e e o unico caminho fora do CBM.
@@ -8398,7 +8397,7 @@ AutoLegGroup:AddToggle("AutoLegToggle", { Text = "Auto Switch Leg", Default = fa
             AutoLeg.report(ok and res or ("erro: " .. tostring(res)))
         end)
     end })
-AutoLegGroup:AddToggle("AutoLegDebug", { Text = "Avisos de diagnóstico", Default = true, Tooltip = "Mostra na tela o motivo de o Auto Leg trocar ou não", Callback = function(p_on)
+AutoLegGroup:AddToggle("AutoLegDebug", { Text = "Avisos de diagnóstico", Default = false, Tooltip = "Mostra na tela o motivo de o Auto Leg trocar ou não", Callback = function(p_on)
         AutoLeg.debug = p_on
     end })
 CharConfigGroup = Tabs.Config:AddLeftGroupbox("Character")
@@ -8496,7 +8495,7 @@ MenuGroup:AddToggle("KeybindMenuOpen", { Default = Library.KeybindFrame.Visible,
         Library.KeybindFrame.Visible = p29_v1
         do return end
     end })
-MenuGroup:AddToggle("ShowCustomCursor", { Text = "Custom Cursor", Default = true, Callback = function(p1_v1)
+MenuGroup:AddToggle("ShowCustomCursor", { Text = "Custom Cursor", Default = false, Callback = function(p1_v1)
         Library.ShowCustomCursor = p1_v1
         do return end
     end })

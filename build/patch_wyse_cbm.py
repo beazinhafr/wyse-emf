@@ -170,25 +170,11 @@ getBalls = function()
         end''',
     ),
     (
-        "Ball Predict: ligado por padrao so no CBM (+ GoalMark)",
+        "Ball Predict: nasce desligado em todo lugar (o CBM ligava no load) e o GoalMark do CBM nasce false",
         'ballPredictConfig = { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1 }',
-        '-- CBM: no HUB o preditor nasce ligado e com o Goal Indicator; nos outros jogos, defaults originais.\n'
-        'ballPredictConfig = if IS_CBM then { Enabled = true, Color = ColPureWhite, Time = 2.5, Size = 1, GoalMark = true } else { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1 }',
-    ),
-    (
-        "Ball Predict: toggle default true so no CBM",
-        'BallPredictGroup:AddToggle("BallPredictToggle", { Text = "Ball Predict", Default = false, Callback = function(p_on)',
-        'BallPredictGroup:AddToggle("BallPredictToggle", { Text = "Ball Predict", Default = IS_CBM, Callback = function(p_on)',
-    ),
-    (
-        "Ball Predict: iniciar o loop no load so no CBM",
-        'BallPredictGroup = Tabs.Ball:AddRightGroupbox("Ball Predict")',
-        '-- CBM: o original so chamava syncBallPredict no callback do toggle; no HUB liga junto com o script.\n'
-        'if IS_CBM then\n'
-        '    ballPredictConfig.Enabled = true\n'
-        '    syncBallPredict()\n'
-        'end\n'
-        'BallPredictGroup = Tabs.Ball:AddRightGroupbox("Ball Predict")',
+        '-- Load limpo: o preditor nao liga sozinho em jogo nenhum. O Goal Indicator (so CBM)\n'
+        '-- existe como toggle mas nasce false.\n'
+        'ballPredictConfig = if IS_CBM then { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1, GoalMark = false } else { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1 }',
     ),
     (
         "Ball Predict: gravidade efetiva + arrasto (so no CBM; fora do CBM, funcoes originais)",
@@ -342,7 +328,7 @@ getBalls = function()
         do return end
     end })
 if IS_CBM then
-BallPredictGroup:AddToggle("GoalMarkToggle", { Text = "Goal Indicator", Default = true, Tooltip = "Bolinha no ponto onde a bola cruza a linha do gol (verde = entra, vermelho = nao entra)", Callback = function(p_on)
+BallPredictGroup:AddToggle("GoalMarkToggle", { Text = "Goal Indicator", Default = false, Tooltip = "Bolinha no ponto onde a bola cruza a linha do gol (verde = entra, vermelho = nao entra)", Callback = function(p_on)
         ballPredictConfig.GoalMark = p_on
         do return end
     end })
@@ -710,9 +696,74 @@ local AutoLegGroup = Tabs.Character:AddRightGroupbox("Auto Leg")''',
         'BallReachGroup:AddToggle("BallReachToggle", { Text = "Master Toggle", Default = false, Tooltip = if IS_CBM then "Hitbox na bola mais próxima; no CBM so ativa com a bola dentro do Reach do corpo (visual, sem toque)" else "Hitbox em cima da bola mais próxima (independente do Reach do corpo)", Callback = function(p_on)',
     ),
     (
-        "Reach: rotulo do Master Toggle e descricoes das abas no CBM (so visual)",
+        "Reach: rotulo do Master Toggle no CBM (so visual) e default false (nada liga no load)",
         'ReachGroup:AddToggle("ReachMasterToggle", { Text = "Master Toggle", Default = true, Callback = function(p10_v1)',
-        'ReachGroup:AddToggle("ReachMasterToggle", { Text = if IS_CBM then "Master Toggle (so visual no CBM)" else "Master Toggle", Default = true, Callback = function(p10_v1)',
+        '-- Load limpo: nenhum toggle nasce ligado. O Reach (firetouchinterest) comecava agindo\n'
+        '-- sozinho porque este Master Toggle nascia true (o dado real, reachConfig.MasterToggle,\n'
+        '-- tambem nasce false mais abaixo).\n'
+        'ReachGroup:AddToggle("ReachMasterToggle", { Text = if IS_CBM then "Master Toggle (so visual no CBM)" else "Master Toggle", Default = false, Callback = function(p10_v1)',
+    ),
+    (
+        "Reach: reachConfig.MasterToggle nasce false (dado real do loop, nao so a caixinha)",
+        "visConfig = { MasterToggle = true }\n",
+        "-- Load limpo: reachConfig.MasterToggle e o dado que o loop le (o Default do toggle so\n"
+        "-- muda a caixinha); nasce false, igual ao toggle.\n"
+        "visConfig = { MasterToggle = false }\n",
+    ),
+    (
+        "Load limpo: Visualizer Pulse nasce false (dado e caixinha)",
+        'visConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = true }',
+        'visConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = false }',
+    ),
+    (
+        "Load limpo: Ball Visualizer Pulse nasce false (dado e caixinha)",
+        'local ballVisConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = true }',
+        'local ballVisConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = false }',
+    ),
+    (
+        "Load limpo: Ball Curve badge nasce false (dado e caixinha)",
+        'ballCurveConfig = { Enabled = false, Badge = true }',
+        'ballCurveConfig = { Enabled = false, Badge = false }',
+    ),
+    (
+        "Load limpo: Auto Leg debug nasce false (dado e caixinha)",
+        'local AutoLeg = { enabled = false, debug = true, conn = nil,',
+        'local AutoLeg = { enabled = false, debug = false, conn = nil,',
+    ),
+    (
+        "Load limpo: toggles de pulso/badge/avisos/cursor nascem false",
+        'VisualizerGroup:AddToggle("VisualizerPulse", { Text = "Pulso suave", Default = true,',
+        'VisualizerGroup:AddToggle("VisualizerPulse", { Text = "Pulso suave", Default = false,',
+    ),
+    (
+        "Load limpo: Ball Visualizer Pulse toggle false",
+        'BallVisGroup:AddToggle("BallVisualizerPulse", { Text = "Pulso suave", Default = true, Callback = function(p_on)',
+        'BallVisGroup:AddToggle("BallVisualizerPulse", { Text = "Pulso suave", Default = false, Callback = function(p_on)',
+    ),
+    (
+        "Load limpo: Ball Curve badge toggle false",
+        'BallCurveGroup:AddToggle("BallCurveBadge", { Text = "Legenda na bola", Default = true, Callback = function(p_on)',
+        'BallCurveGroup:AddToggle("BallCurveBadge", { Text = "Legenda na bola", Default = false, Callback = function(p_on)',
+    ),
+    (
+        "Load limpo: Auto Leg avisos toggle false",
+        'Default = true, Tooltip = "Mostra na tela o motivo de o Auto Leg trocar ou n',
+        'Default = false, Tooltip = "Mostra na tela o motivo de o Auto Leg trocar ou n',
+    ),
+    (
+        "Load limpo: Custom Cursor nasce false (Library, CreateWindow e toggle)",
+        'ForceCheckbox = false, ShowToggleFrameInKeybinds = true, ShowCustomCursor = true, NotifySide = "Right",',
+        'ForceCheckbox = false, ShowToggleFrameInKeybinds = true, ShowCustomCursor = false, NotifySide = "Right",',
+    ),
+    (
+        "Load limpo: Custom Cursor false no CreateWindow",
+        'Window = Library:CreateWindow({ Title = "Wyse", Footer = "By: cometzf", Icon = 101944297121165, NotifySide = "Right", ShowCustomCursor = true })',
+        'Window = Library:CreateWindow({ Title = "Wyse", Footer = "By: cometzf", Icon = 101944297121165, NotifySide = "Right", ShowCustomCursor = false })',
+    ),
+    (
+        "Load limpo: Custom Cursor toggle false",
+        'MenuGroup:AddToggle("ShowCustomCursor", { Text = "Custom Cursor", Default = true, Callback = function(p1_v1)',
+        'MenuGroup:AddToggle("ShowCustomCursor", { Text = "Custom Cursor", Default = false, Callback = function(p1_v1)',
     ),
     (
         "Reach: GROUP_DESC das abas Reach / Reach Ball no CBM",
@@ -720,11 +771,10 @@ local AutoLegGroup = Tabs.Character:AddRightGroupbox("Auto Leg")''',
         '    Bigfoot = IS_CBM and "Reach settings (CBM: visual only, hits are server-checked)" or "Reach settings", ["Reach Ball"] = IS_CBM and "Ball hitbox inside body Reach (CBM: visual)" or "Hitbox on the ball",',
     ),
     (
-        "Autoguard: no CBM a tecla nasce None (fora do CBM mantem LeftAlt original)",
-        'AutoguardToggle:AddKeyPicker("AutoguardKeybind", { Default = "LeftAlt", Text = "Toggle Key", SyncToggleState = true, Mode = "Toggle" })',
-        '-- CBM: no HUB o autoguard nascia preso no Alt em todo load; o Alt disparava o toggle sem\n'
-        '-- querer. No CBM a tecla nasce None; fora do CBM fica LeftAlt como no original.\n'
-        'AutoguardToggle:AddKeyPicker("AutoguardKeybind", { Default = if IS_CBM then "None" else "LeftAlt", Text = "Toggle Key", SyncToggleState = true, Mode = "Toggle" })',
+        "Autoguard: tira a keybind (o toggle fica so na caixinha do menu)",
+        'AutoguardToggle:AddKeyPicker("AutoguardKeybind", { Default = "LeftAlt", Text = "Toggle Key", SyncToggleState = true, Mode = "Toggle" })\n',
+        '-- Autoguard: keybind removida (o LeftAlt disparava o toggle sem querer); liga/desliga\n'
+        '-- so pela caixinha do menu.\n',
     ),
     (
         "Autoguard: no CBM para o MoveDirection quando a bola encosta no alvo",

@@ -1,7 +1,24 @@
--- Wyse + UI Sirocco (Luau)
--- TCS: build standalone do jogo novo (GameId 4743794878 / PlaceId 17028263624).
--- Fora dele o script roda exatamente como o Wyse base.
-local IS_TCS = game.GameId == 4743794878 or game.PlaceId == 17028263624
+-- TCS standalone - UI nativa Sirocco + motor do vea hub tcs (Luau)
+-- Jogo novo: GameId 4743794878 / PlaceId 17028263624 (Servidor Privado / guigoals).
+-- Sem Wyse base e sem aba: a janela e so do TCS (abas Bola, Auto, GK, Silent Aim,
+-- Misc e Configs). Abas extras portadas do script EMF: Ball ESP e Ball Trail.
+-- Lib Sirocco = linhas 2..3145 de build/script mps.txt; motor = build/tcs_engine.txt
+-- (linhas 3..2306 de "vea hub tcs.txt", sem WindUI, sem painel de keybinds e sem icone).
+-- Reexecutar mata a instancia anterior (TCS.stop e _G.Wyse.isTCS.unload).
+do
+	local env = (getgenv and getgenv()) or _G
+	for _, key in ipairs({ "TCS", "Wyse" }) do
+		local t = env[key] or _G[key]
+		if type(t) == "table" then
+			if key == "TCS" and type(t.stop) == "function" then
+				pcall(t.stop)
+			elseif key == "Wyse" and t.isTCS and type(t.unload) == "function" then
+				pcall(t.unload)
+			end
+		end
+	end
+end
+
 local __siroccoCache
 local function __loadSirocco()
     if __siroccoCache then return __siroccoCache end
@@ -3147,677 +3164,10 @@ return Sirocco
     return __siroccoCache
 end
 
--- [Wyse] Deobfuscated from MoonVeil 2.0.26
--- [perf] descarrega a execução anterior para não acumular loops e conexões
-if _G.Wyse and _G.Wyse.unload then
-    pcall(_G.Wyse.unload)
-end
-local alive = true
-local connections = {}
-local function track(c)
-    table.insert(connections, c)
-    return c
-end
-local getGuiParent, fetchUrl, libSource, Library, ThemeManager, SaveManager, Players, Lighting, RunService, UserInputService, HttpService, TeleportService, VirtualUser, GuiParent, BallNames, Options, Toggles, ColWhite, ColLightGray, ColMidGray
-local ColBlack, ColDarkMain, ColDarkHeader, ColPureWhite, ColSubText, applyMonoTheme, Window, findScreenGui, isAccentColor, recolorGuiElements, getBalls, boosterState, applyFrameUnlock, setFrameUnlock, ballTrailEnabled, ballTrailColor, ballTrails, attachBallTrail, removeBallTrail, updateBallTrails
-local playerEspEnabled, playerEspColor, playerEspTransparency, playerEspHighlights, updatePlayerEsp, Tabs, LocalPlayer, ReachPart, VisualizerPart, reachConfig, visConfig, moveConfig, autoguardConfig, smoothState, findClosestBall, stepAutoguard, stopAutoguard, setAutoguard, ReachGroup, VisualizerGroup
-local BallESPGroup, BallTrailGroup, ballEspHighlights, ballEspEnabled, ballEspFillColor, ballEspOutlineColor, removeBallEsp, updateBallEsp, BallESPToggle, HumanoidGroup, MovementGroup, AutoguardGroup, AutoguardToggle, BoostersGroup, savedFogEnd, savedFogStart, enableNoFog, disableNoFog, EnvGroup, CharConfigGroup
-local UtilityGroup, MenuGroup, v90, v92, v94, v95
-local BallPredictGroup, ballPredictConfig, stopBallPredict, syncBallPredict
-local BallCurveGroup, ballCurveConfig, stopBallCurve, syncBallCurve
-getGuiParent = (getgenv().wyse) and (getgenv().wyse.loaded)
-if getGuiParent then
-    getgenv().wyse.loaded = false
-end
-getGuiParent = function()
-        local p62_v1, p62_v2, p62_v3
-        if typeof(gethui) == "function" then
-            p62_v1, p62_v2 = pcall(gethui)
-            p62_v3 = p62_v1 and p62_v2
-            if p62_v3 then
-                do return p62_v2 end
-            end
-        end
-        p62_v1 = game:GetService("Players").LocalPlayer
-        p62_v2 = p62_v1 and (p62_v1:FindFirstChild("PlayerGui"))
-        if p62_v2 then
-            do return p62_v1.PlayerGui end
-        end
-        do return game:GetService("CoreGui") end
-    end
-fetchUrl = function(p40_v1)
-        local p40_v2, p40_v3, p40_v4
-        p40_v2, p40_v3 = pcall(function()
-            do return game:HttpGet(p40_v1) end
-        end)
-        p40_v4 = (p40_v2 and p40_v3) and ((#p40_v3) > 100)
-        if p40_v4 then
-            do return p40_v3 end
-        end
-        do return nil end
-    end
-Library = __loadSirocco().Obsidian()
-ThemeManager = {}
-SaveManager = {}
-Players = game:GetService("Players")
-Lighting = game:GetService("Lighting")
-RunService = game:GetService("RunService")
-UserInputService = game:GetService("UserInputService")
-HttpService = game:GetService("HttpService")
-TeleportService = game:GetService("TeleportService")
-VirtualUser = game:GetService("VirtualUser")
-GuiParent = getGuiParent()
-BallNames = { "fakeBaIlExpIoiter", "fakeBall", "MPS", "TPS", "CSF", "ballPart", "Ball56301", "Ball90348", "VEF", "ROFI", "SAML", "VFA", "VRF" }
-Options = Library.Options
-Toggles = Library.Toggles
-Library.ForceCheckbox = false
-Library.ShowToggleFrameInKeybinds = true
-ColWhite = Color3.fromRGB(255, 255, 255)
-ColLightGray = Color3.fromRGB(220, 220, 220)
-ColMidGray = Color3.fromRGB(200, 200, 200)
-ColBlack = Color3.fromRGB(0, 0, 0)
-ColDarkMain = Color3.fromRGB(14, 14, 14)
-ColDarkHeader = Color3.fromRGB(24, 24, 24)
-ColPureWhite = Color3.new(1, 1, 1)
-ColSubText = Color3.fromRGB(180, 180, 180)
-applyMonoTheme = function()
-        local p69_v1, p69_v2
-        p69_v1 = Library.Theme or ({})
-        p69_v1.Accent = ColWhite
-        p69_v1.Outline = ColMidGray
-        p69_v1.Text = ColPureWhite
-        p69_v1.SubText = ColSubText
-        p69_v1.Title = ColPureWhite
-        p69_v1.Background = ColBlack
-        p69_v1.Main = ColDarkMain
-        p69_v1.Header = ColDarkHeader
-        p69_v2 = ColDarkMain
-        p69_v1.Section = p69_v2
-        p69_v1.Groupbox = p69_v2
-        p69_v1.Divider = ColMidGray
-        p69_v1.Button = ColDarkMain
-        p69_v1.ButtonHover = ColDarkHeader
-        p69_v1.ButtonPress = ColWhite
-        p69_v1.ButtonText = ColPureWhite
-        p69_v1.ToggleColor = ColWhite
-        p69_v1.ToggleDisabled = Color3.fromRGB(70, 70, 70)
-        p69_v1.SliderColor = ColWhite
-        p69_v1.SliderRail = Color3.fromRGB(50, 50, 50)
-        p69_v2 = ColMidGray
-        p69_v1.Keybind = p69_v2
-        p69_v1.KeybindColor = p69_v2
-        p69_v1.Highlight = p69_v2
-        p69_v1.SearchBar = ColDarkMain
-        p69_v1.SearchBarPlaceholder = Color3.fromRGB(150, 150, 150)
-        p69_v2 = ColMidGray
-        p69_v1.SearchBarBorder = p69_v2
-        p69_v1.SearchBarIcon = p69_v2
-        p69_v1.Tooltip = ColDarkMain
-        p69_v1.TooltipBorder = ColMidGray
-        p69_v2 = ColDarkMain
-        p69_v1.Dropdown = p69_v2
-        p69_v1.DropdownOption = p69_v2
-        p69_v1.DropdownOptionHover = ColDarkHeader
-        p69_v1.DropdownOptionSelected = ColWhite
-        p69_v1.NotificationBackground = ColBlack
-        p69_v2 = ColPureWhite
-        p69_v1.NotificationTitle = p69_v2
-        p69_v1.NotificationContent = p69_v2
-        p69_v2 = ColMidGray
-        p69_v1.NotificationBorder = p69_v2
-        p69_v1.NotificationIcon = p69_v2
-        p69_v2 = ColWhite
-        p69_v1.NotificationAccent = p69_v2
-        p69_v1.ScrollBar = p69_v2
-        p69_v1.ScrollBarHover = ColLightGray
-        p69_v1.Tab = ColDarkMain
-        p69_v1.TabActive = ColWhite
-        p69_v1.Line = ColMidGray
-        Library.Theme = p69_v1
-        do return end
-    end
-applyMonoTheme()
-pcall(function()
-        if ThemeManager.SetLibrary then
-            ThemeManager:SetLibrary(Library)
-        end
-        if ThemeManager.RegisterTheme then
-            ThemeManager:RegisterTheme("Mono", Library.Theme)
-        end
-        if ThemeManager.SetTheme then
-            ThemeManager:SetTheme("Mono")
-        end
-        do return end
-    end)
-Window = Library:CreateWindow({ Title = "Wyse", Footer = "By: cometzf", Icon = 101944297121165, NotifySide = "Right", ShowCustomCursor = true })
-applyMonoTheme()
-pcall(function()
-        Window:Toggle()
-        do return end
-    end)
-task.spawn(function()
-        local p43_v1, p43_v2, p43_v3, p43_v4, p43_v9, p43_v12
-        task.wait(0.5)
-        p43_v1 = Library.ScreenGui or Library.Gui
-        if not p43_v1 then
-            for p43_v5, p43_v6 in pairs(GuiParent:GetChildren()) do
-                if p43_v6:IsA("ScreenGui") then
-                    for p43_v10, p43_v11 in pairs(p43_v6:GetDescendants()) do
-                        p43_v12 = (p43_v11:IsA("TextLabel")) and (p43_v11.Text == "Wyse")
-                        if p43_v12 then
-                            p43_v1 = p43_v6
-                            do break end
-                        end
-                    end
-                end
-                if p43_v1 then
-                    break
-                end
-            end
-        end
-        if not p43_v1 then
-            do return end
-        end
-        p43_v2 = nil
-        for p43_v6, p43_v7 in pairs(p43_v1:GetDescendants()) do
-            if p43_v7:IsA("ImageLabel") then
-                p43_v8 = string.lower(p43_v7.Name)
-                p43_v9 = ((p43_v8 == "icon") or (p43_v8 == "windowicon")) or (p43_v8 == "logo")
-                if p43_v9 then
-                    p43_v2 = p43_v7
-                    do break end
-                end
-            end
-        end
-        if not p43_v2 then
-            for p43_v6, p43_v7 in pairs(p43_v1:GetDescendants()) do
-                p43_v8 = (p43_v7:IsA("ImageLabel")) and p43_v7.Parent
-                if p43_v8 then
-                    p43_v8 = string.lower(p43_v7.Parent.Name)
-                    p43_v9 = ((p43_v8 == "topbar") or (p43_v8 == "header")) or (p43_v8 == "titlebar")
-                    if p43_v9 then
-                        p43_v2 = p43_v7
-                        do break end
-                    end
-                end
-            end
-        end
-        if not p43_v2 then
-            do return end
-        end
-        p43_v4 = {}
-        p43_v8 = 101944297121165
-        p43_v6 = "rbxassetid://" .. p43_v8
-        p43_v4[1] = "rbxthumb://type=Asset&id=" .. (p43_v8 .. "&w=150&h=150")
-        p43_v4[2] = p43_v6
-        p43_v4[3] = "rbxthumb://type=Asset&id=" .. (101944297121165 .. "&w=420&h=420")
-        p43_v3 = p43_v4
-        for p43_v7, p43_v8 in ipairs(p43_v3) do
-            p43_v2.Image = p43_v8
-            p43_v2.Visible = true
-            task.wait(0.25)
-            p43_v9 = p43_v2.IsLoaded or ((p43_v2.ContentImageSize.X > 4) and (p43_v2.ContentImageSize.Y > 4))
-            if p43_v9 then
-                do return end
-            end
-        end
-        do return end
-    end)
-findScreenGui = function()
-        local p19_v1, p19_v2, p19_v6, p19_v7, p19_v11
-        if Library.ScreenGui then
-            do return Library.ScreenGui end
-        end
-        if Library.Gui then
-            do return Library.Gui end
-        end
-        for p19_v4, p19_v5 in pairs(GuiParent:GetChildren()) do
-            if p19_v5:IsA("ScreenGui") then
-                for p19_v9, p19_v10 in pairs(p19_v5:GetDescendants()) do
-                    p19_v11 = (p19_v10:IsA("TextLabel")) and (p19_v10.Text == "Bigfoot")
-                    if p19_v11 then
-                        do return p19_v5 end
-                    end
-                end
-            end
-        end
-        do return end
-    end
-isAccentColor = function(p32_v1)
-        local p32_v2, p32_v3, p32_v4, p32_v5
-        p32_v2, p32_v3, p32_v4 = Color3.toHSV(p32_v1)
-        p32_v5 = (((((p32_v2 >= 0.55) and (p32_v2 <= 0.88)) and (p32_v3 > 0.35)) and (p32_v4 > 0.4)) or ((((p32_v2 < 0.05) or (p32_v2 > 0.95)) and (p32_v3 > 0.4)) and (p32_v4 > 0.4))) or ((((p32_v2 > 0.08) and (p32_v2 < 0.2)) and (p32_v3 > 0.4)) and (p32_v4 > 0.5))
-        do return p32_v5 end
-    end
--- [perf] recolore só o que muda, em vez de varrer a GUI inteira várias vezes por segundo
-local watched = setmetatable({}, { __mode = "k" })
-local function recolorOne(obj)
-        if obj:IsA("Frame") or obj:IsA("TextButton") or obj:IsA("ImageButton") then
-            local color = obj.BackgroundColor3
-            local small = obj.Size.X.Offset <= 26 and obj.Size.Y.Offset <= 26
-            if isAccentColor(color) then
-                obj.BackgroundColor3 = (small and ColMidGray) or ColWhite
-            end
-            if obj.Parent and obj.Parent:IsA("Frame") then
-                local p = obj.Parent.BackgroundColor3
-                if small and p.R > 0.85 and p.G > 0.85 and p.B > 0.85 and color.R > 0.9 and color.G > 0.9 and color.B > 0.9 then
-                    obj.BackgroundColor3 = ColBlack
-                end
-            end
-        end
-        if obj:IsA("ImageLabel") and isAccentColor(obj.ImageColor3) then
-            obj.ImageColor3 = ColMidGray
-        end
-        if obj:IsA("UIStroke") and isAccentColor(obj.Color) then
-            obj.Color = ColMidGray
-        end
-        if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and isAccentColor(obj.TextColor3) then
-            obj.TextColor3 = ColWhite
-        end
-    end
-local function watch(obj)
-        if watched[obj] then return end
-        watched[obj] = true
-        local function hook(prop)
-            track(obj:GetPropertyChangedSignal(prop):Connect(function()
-                pcall(recolorOne, obj)
-                if prop == "BackgroundColor3" then
-                    for _, child in ipairs(obj:GetChildren()) do
-                        pcall(recolorOne, child)
-                    end
-                end
-            end))
-        end
-        if obj:IsA("GuiObject") then hook("BackgroundColor3") end
-        if obj:IsA("ImageLabel") then hook("ImageColor3") end
-        if obj:IsA("UIStroke") then hook("Color") end
-        if obj:IsA("TextLabel") or obj:IsA("TextButton") then hook("TextColor3") end
-        pcall(recolorOne, obj)
-    end
-recolorGuiElements = function()
-        local gui = findScreenGui()
-        if not gui then return end
-        for _, obj in ipairs(gui:GetDescendants()) do
-            watch(obj)
-            pcall(recolorOne, obj)
-        end
-        if not watched[gui] then
-            watched[gui] = true
-            track(gui.DescendantAdded:Connect(watch))
-        end
-    end
--- [perf] lista de bolas mantida por eventos, sem GetDescendants a cada chamada
-local ballNameSet = {}
-for _, name in ipairs(BallNames) do ballNameSet[name] = true end
-local namedBalls = {}
-local ballsFolder = workspace:FindFirstChild("Balls", true)
-local function addBall(obj)
-        if ballNameSet[obj.Name] and obj:IsA("BasePart") then
-            namedBalls[obj] = true
-        end
-        if obj.Name == "Balls" and not ballsFolder then
-            ballsFolder = obj
-        end
-    end
-track(workspace.DescendantAdded:Connect(addBall))
-track(workspace.DescendantRemoving:Connect(function(obj)
-        namedBalls[obj] = nil
-        if obj == ballsFolder then
-            ballsFolder = nil
-        end
-    end))
-for _, obj in ipairs(workspace:GetDescendants()) do addBall(obj) end
-getBalls = function()
-        local result = {}
-        if ballsFolder then
-            for _, obj in ipairs(ballsFolder:GetChildren()) do
-                if obj:IsA("BasePart") then table.insert(result, obj) end
-            end
-        else
-            for obj in pairs(namedBalls) do table.insert(result, obj) end
-        end
-        return result
-    end
-boosterState = { frameUnlockEnabled = false }
-applyFrameUnlock = function()
-        local p26_v1
-        p26_v1 = pcall
-        p26_v1(function()
-            settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
-            do return end
-        end)
-        p26_v1(function()
-            local p26_2_v1, p26_2_v2
-            for p26_2_v4, p26_2_v5 in pairs(Lighting:GetChildren()) do
-                if p26_2_v5:IsA("PostEffect") then
-                    p26_2_v5.Enabled = false
-                end
-            end
-            do return end
-        end)
-        p26_v1(function()
-            RunService:Set3dRenderingEnabled(true)
-            do return end
-        end)
-        do return end
-    end
-setFrameUnlock = function(p59_v1)
-        boosterState.frameUnlockEnabled = p59_v1
-        if p59_v1 then
-            applyFrameUnlock()
-        end
-        do return end
-    end
-ballTrailEnabled = false
-ballTrailColor = ColPureWhite
-ballTrails = {}
-attachBallTrail = function(p38_v1)
-        local p38_v2, p38_v3, p38_v4, p38_v5, p38_v6, p38_v7, p38_v8
-        if ballTrails[p38_v1] then
-            do return end
-        end
-        p38_v2 = Instance.new("Attachment")
-        p38_v2.Name = "Wyse_Trail0"
-        p38_v2.Parent = p38_v1
-        p38_v3 = Instance.new("Attachment")
-        p38_v3.Name = "Wyse_Trail1"
-        p38_v3.Position = Vector3.new(0, 0.5, 0)
-        p38_v3.Parent = p38_v1
-        p38_v4 = Instance.new("Trail")
-        p38_v4.Name = "Wyse_Trail"
-        p38_v4.Attachment0 = p38_v2
-        p38_v4.Attachment1 = p38_v3
-        p38_v4.Lifetime = 0.5
-        p38_v4.MinLength = 0
-        p38_v4.FaceCamera = true
-        p38_v4.LightEmission = 1
-        p38_v4.LightInfluence = 0
-        p38_v4.Color = ColorSequence.new(ballTrailColor)
-        p38_v5 = NumberSequence.new
-        p38_v6 = {}
-        p38_v7 = NumberSequenceKeypoint.new(0, 0.2)
-        p38_v8 = NumberSequenceKeypoint.new(1, 1)
-        p38_v6[1] = p38_v7
-        p38_v6[2] = p38_v8
-        p38_v4.Transparency = p38_v5(p38_v6)
-        p38_v5 = NumberSequence.new
-        p38_v6 = {}
-        p38_v7 = NumberSequenceKeypoint.new(0, 1)
-        p38_v8 = NumberSequenceKeypoint.new(1, 0)
-        p38_v6[1] = p38_v7
-        p38_v6[2] = p38_v8
-        p38_v4.WidthScale = p38_v5(p38_v6)
-        p38_v4.Parent = p38_v1
-        ballTrails[p38_v1] = { a0 = p38_v2, a1 = p38_v3, trail = p38_v4 }
-        do return end
-    end
-removeBallTrail = function(p60_v1)
-        local p60_v2, p60_v3
-        p60_v2 = ballTrails[p60_v1]
-        if not p60_v2 then
-            do return end
-        end
-        p60_v3 = pcall
-        p60_v3(function()
-            p60_v2.trail:Destroy()
-            do return end
-        end)
-        p60_v3(function()
-            p60_v2.a0:Destroy()
-            do return end
-        end)
-        p60_v3(function()
-            p60_v2.a1:Destroy()
-            do return end
-        end)
-        ballTrails[p60_v1] = nil
-        do return end
-    end
-updateBallTrails = function()
-        local p54_v1, p54_v2, p54_v3, p54_v7
-        if not ballTrailEnabled then
-            for p54_v4 in pairs(ballTrails) do
-                removeBallTrail(p54_v4)
-            end
-            do return end
-        end
-        p54_v1 = {}
-        for p54_v5, p54_v6 in ipairs(getBalls()) do
-            p54_v1[p54_v6] = true
-            attachBallTrail(p54_v6)
-        end
-        for p54_v5 in pairs(ballTrails) do
-            p54_v7 = (not p54_v1[p54_v5]) or (not p54_v5.Parent)
-            if p54_v7 then
-                removeBallTrail(p54_v5)
-            end
-        end
-        do return end
-    end
-playerEspEnabled = false
-playerEspColor = ColPureWhite
-playerEspTransparency = 0.5
-playerEspHighlights = {}
-updatePlayerEsp = function()
-        local p51_v1, p51_v2, p51_v5, p51_v6, p51_v7
-        if not playerEspEnabled then
-            for p51_v4, p51_v5 in pairs(playerEspHighlights) do
-                pcall(function()
-            p51_v5:Destroy()
-            do return end
-        end)
-            end
-            playerEspHighlights = {}
-            do return end
-        end
-        for p51_v4, p51_v5 in ipairs(Players:GetPlayers()) do
-            p51_v6 = (p51_v5 ~= Players.LocalPlayer) and p51_v5.Character
-            if p51_v6 then
-                p51_v6 = playerEspHighlights[p51_v5]
-                p51_v7 = (not p51_v6) or (not p51_v6.Parent)
-                if p51_v7 then
-                    p51_v6 = Instance.new("Highlight")
-                    p51_v6.Name = "Wyse_PlayerESP"
-                    p51_v6.Adornee = p51_v5.Character
-                    p51_v6.FillColor = playerEspColor
-                    p51_v6.FillTransparency = playerEspTransparency
-                    p51_v6.OutlineColor = ColMidGray
-                    p51_v6.OutlineTransparency = 0
-                    p51_v6.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-                    p51_v6.Parent = p51_v5.Character
-                    playerEspHighlights[p51_v5] = p51_v6
-                end
-            end
-        end
-        for p51_v4, p51_v5 in pairs(playerEspHighlights) do
-            p51_v6 = (not p51_v4.Parent) or (not p51_v4.Character)
-            if p51_v6 then
-                pcall(function()
-            p51_v5:Destroy()
-            do return end
-        end)
-                playerEspHighlights[p51_v4] = nil
-            end
-        end
-        do return end
-    end
-Tabs = {}
-LocalPlayer = Players.LocalPlayer
-ReachPart = Instance.new("Part")
-ReachPart.Name = "WyseReach"
-ReachPart.Size = Vector3.new(0, 0, 0)
-ReachPart.CFrame = CFrame.new(math.huge, math.huge, math.huge)
-ReachPart.Anchored = true
-ReachPart.CanCollide = false
-ReachPart.CanTouch = true
-ReachPart.CanQuery = false
-ReachPart.Massless = true
-ReachPart.Transparency = 1
-ReachPart.Parent = workspace
-VisualizerPart = Instance.new("Part")
-VisualizerPart.Name = "WyseVisualizer"
-VisualizerPart.Size = Vector3.new(0, 0, 0)
-VisualizerPart.CFrame = CFrame.new(math.huge, math.huge, math.huge)
-VisualizerPart.Anchored = true
-reachConfig = false
-VisualizerPart.CanCollide = reachConfig
-VisualizerPart.CanTouch = reachConfig
-VisualizerPart.CanQuery = reachConfig
-VisualizerPart.Massless = true
-VisualizerPart.Material = Enum.Material.SmoothPlastic
-VisualizerPart.Color = ColMidGray
-VisualizerPart.Transparency = 0.6
-VisualizerPart.Parent = workspace
--- contorno fino em volta da hitbox (deixa o visualizer bem mais legível)
-local VisualizerOutline = Instance.new("SelectionBox")
-VisualizerOutline.Name = "WyseVisualizerOutline"
-VisualizerOutline.LineThickness = 0.025
-VisualizerOutline.SurfaceTransparency = 1
-VisualizerOutline.Color3 = ColMidGray
-VisualizerOutline.Transparency = 0.15
-VisualizerOutline.Adornee = nil
-VisualizerOutline.Parent = workspace
-visConfig = { MasterToggle = true }
-moveConfig = false
-visConfig.Infinite = moveConfig
-visConfig.CompReach = moveConfig
-visConfig.Size = 6
-visConfig.CustomSize = false
-visConfig.SizeX = 6
-visConfig.SizeY = 7
-visConfig.SizeZ = 6
-moveConfig = 0
-visConfig.OffsetX = moveConfig
-visConfig.OffsetY = moveConfig
-visConfig.OffsetZ = moveConfig
-reachConfig = visConfig
-visConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = true }
--- Reach Ball: hitbox independente, fica em cima da bola (não depende do Reach do corpo)
-local ballReachConfig = { MasterToggle = false, Size = 6, OffsetX = 0, OffsetY = 0, OffsetZ = 0, MaxDist = 0, CustomSize = false, SizeX = 6, SizeY = 7, SizeZ = 6 }
-local ballVisConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = true }
-autoguardConfig = {}
-smoothState = false
-autoguardConfig.infJump = smoothState
-autoguardConfig.flyEnabled = smoothState
-autoguardConfig.flySpeed = 60
-autoguardConfig.jumpPower = 50
-smoothState = false
-autoguardConfig.antiAFK = smoothState
-autoguardConfig.noFog = smoothState
-moveConfig = autoguardConfig
-autoguardConfig = { followDistance = 1.8, predictionTime = 0.22, deadZone = 0.4, positionSmoothing = 0.72, retargetRange = 60 }
-smoothState = { guarding = false, lockedTarget = nil, smoothedTarget = nil, connection = nil }
-findClosestBall = function(p46_v1)
-        local p46_v2, p46_v3, p46_v4, p46_v5, p46_v9
-        p46_v2 = nil
-        p46_v3 = math.huge
-        for p46_v7, p46_v8 in ipairs(getBalls()) do
-            p46_v9 = (p46_v1 - p46_v8.Position).Magnitude
-            if p46_v9 < p46_v3 then
-                p46_v3 = p46_v9
-                p46_v2 = p46_v8
-            end
-        end
-        do return p46_v2 end
-    end
-stepAutoguard = function()
-        local p7_v1
-        if smoothState.connection then
-            smoothState.connection:Disconnect()
-        end
-        p7_v1 = smoothState
-        p7_v1.smoothedTarget = nil
-        p7_v1.connection = RunService.Heartbeat:Connect(function(p7_1_v1)
-            local p7_1_v2, p7_1_v3, p7_1_v4, p7_1_v5, p7_1_v8, p7_1_v9, p7_1_v11, p7_1_v12, p7_1_v13, p7_1_v14
-            if not smoothState.guarding then
-                do return end
-            end
-            p7_1_v2 = LocalPlayer.Character
-            p7_1_v3 = p7_1_v2 and (p7_1_v2:FindFirstChild("HumanoidRootPart"))
-            p7_1_v4 = p7_1_v2 and (p7_1_v2:FindFirstChildOfClass("Humanoid"))
-            p7_1_v5 = (not p7_1_v3) or (not p7_1_v4)
-            if p7_1_v5 then
-                do return end
-            end
-            p7_1_v5 = ((not smoothState.lockedTarget) or (not smoothState.lockedTarget.Parent)) or ((smoothState.lockedTarget.Position - p7_1_v3.Position).Magnitude > autoguardConfig.retargetRange)
-            if p7_1_v5 then
-                p7_1_v5 = smoothState
-                p7_1_v5.lockedTarget = findClosestBall(p7_1_v3.Position)
-                p7_1_v5.smoothedTarget = nil
-            end
-            if not smoothState.lockedTarget then
-                p7_1_v4:Move(Vector3.zero)
-                do return end
-            end
-            p7_1_v5 = smoothState.lockedTarget
-            p7_1_v8 = p7_1_v5.Position + (p7_1_v5.AssemblyLinearVelocity * autoguardConfig.predictionTime)
-            p7_1_v8 = Vector3.new(p7_1_v8.X, p7_1_v3.Position.Y, p7_1_v8.Z)
-            p7_1_v9 = p7_1_v8 - p7_1_v3.Position
-            p7_1_v9 = Vector3.new(p7_1_v9.X, 0, p7_1_v9.Z)
-            if p7_1_v9.Magnitude < 0.05 then
-                do return end
-            end
-            p7_1_v14 = autoguardConfig
-            p7_1_v11 = p7_1_v8 - (p7_1_v9.Unit * p7_1_v14.followDistance)
-            p7_1_v12 = 1 - (p7_1_v14.positionSmoothing ^ (p7_1_v1 * 60))
-            if not smoothState.smoothedTarget then
-                smoothState.smoothedTarget = p7_1_v11
-            else
-                smoothState.smoothedTarget = smoothState.smoothedTarget:Lerp(p7_1_v11, p7_1_v12)
-            end
-            p7_1_v13 = smoothState.smoothedTarget - p7_1_v3.Position
-            p7_1_v13 = Vector3.new(p7_1_v13.X, 0, p7_1_v13.Z)
-            if p7_1_v13.Magnitude > autoguardConfig.deadZone then
-                p7_1_v4:MoveTo(p7_1_v3.Position + p7_1_v13)
-            else
-                p7_1_v4:Move(Vector3.zero)
-            end
-            do return end
-        end)
-        do return end
-    end
-stopAutoguard = function()
-        local p3_v1
-        if smoothState.connection then
-            smoothState.connection:Disconnect()
-            smoothState.connection = nil
-        end
-        smoothState.smoothedTarget = nil
-        p3_v1 = LocalPlayer.Character and (LocalPlayer.Character:FindFirstChildOfClass("Humanoid"))
-        if p3_v1 then
-            p3_v1:Move(Vector3.zero)
-        end
-        do return end
-    end
-setAutoguard = function(p4_v1)
-        local p4_v2, p4_v3, p4_v4, p4_v5
-        smoothState.guarding = p4_v1
-        if p4_v1 then
-            p4_v2 = LocalPlayer.Character
-            p4_v3 = p4_v2 and (p4_v2:FindFirstChild("HumanoidRootPart"))
-            p4_v4 = smoothState
-            p4_v5 = (p4_v3 and (findClosestBall(p4_v3.Position))) or nil
-            p4_v4.lockedTarget = p4_v5
-            stepAutoguard()
-        else
-            stopAutoguard()
-            smoothState.lockedTarget = nil
-        end
-        do return end
-    end
-Tabs.Reach = Window:AddTab("Bigfoot", "footprints")
-Tabs.ReachBall = Window:AddTab("Reach Ball", "target")
-Tabs.Ball = Window:AddTab("Ball", "volleyball")
-Tabs.Character = Window:AddTab("Player", "user")
-Tabs.Visuals = Window:AddTab("Visuals", "eye")
-if IS_TCS then Tabs.TCS = Window:AddTab("TCS", "target") end
-Tabs.Config = Window:AddTab("Settings", "settings")
--- === [TCS] ==================================================================
--- Aba do jogo novo (GameId 4743794878 / PlaceId 17028263624). Motor do vea hub tcs
--- (tcs_engine.txt = linhas 3..2306 do "vea hub tcs.txt", sem WindUI, sem o painel
--- de keybinds e sem o icone) ligado aos toggles do Wyse/Sirocco. So existe em IS_TCS.
+local Sirocco = __loadSirocco()
+
 local TCSModule = (function()
-    if not IS_TCS then return { active = false, stop = function() end } end
+	local tcsNotify, tcsMod
 local plrs, rs = cloneref(game:GetService("Players")), cloneref(game:GetService("RunService"))
 local ws, rep = cloneref(game:GetService("Workspace")), cloneref(game:GetService("ReplicatedStorage"))
 local hs, lp = cloneref(game:GetService("HttpService")), plrs.LocalPlayer
@@ -5701,19 +5051,8 @@ do
 	end
 end
 local xcfg, xflg, xync, xstep = { aim = false, aimpower = 2.5, aimmode = "Legit", arrows = false, perfectangler = false }, {}, nil, nil
-local xcfg_name, xsq = "wolfztcscfg.json", false
--- load limpo: nao le o wolfztcscfg.json do vea hub (Silent Aim nasce desligado)
-xcfg.aimpower = math.clamp(xcfg.aimpower, 1, 5)
-if xcfg.aimmode ~= "Legit" and xcfg.aimmode ~= "Blatant" then xcfg.aimmode = "Legit" end
 local function xscfg(k, v)
 	xcfg[k] = v
-	if writefile and not xsq then
-		xsq = true
-		task.delay(1, function()
-			xsq = nil
-			pcall(writefile, xcfg_name, hs:JSONEncode(xcfg))
-		end)
-	end
 end
 local hcfg = { HamboloEnabled = false, AlturaHambolo = 3, DistanciaMinima = 7, AutoJump = false, AlturaAutoJump = 8, AutoDomain = false }
 local alth = { 2, 3.2, 4.2, 5, 5.8 }
@@ -5880,7 +5219,7 @@ do
 		rays.FilterDescendantsInstances = { cam, chr }
 		local hit = ws:Raycast(ray.Origin, ray.Direction * 500, rays)
 		put(hit and hit.Position or ray.Origin + ray.Direction * 50)
-		if not sl and wui and wui.Notify then wui:Notify({ Title = "VEA", Content = "Target saved", Duration = 3, Icon = "crosshair" }) end
+		if not sl and tcsNotify then tcsNotify("Target saved") end
 	end
 	function aim.nudge(d)
 		if not tgt then aim.save(true) end
@@ -6108,3931 +5447,640 @@ do
 	cons[#cons + 1] = lp.CharacterAdded:Connect(bind)
 end
 
-    -- === UI Wyse/Sirocco ======================================================
-    -- No vea hub isso era um painel WindUI + painel flutuante de keybinds. Aqui os
-    -- mesmos campos viram toggles/sliders/dropdowns do Wyse; keybinds ficam nos
-    -- keypickers dos toggles principais (SyncToggleState, igual a aba EMF).
-    md.r.sz = md.r.sz or 10
-    md.b.sz = md.b.sz or 10
-    md.g.cr = md.g.cr or 7
 
-    local tcsOffFns = {}
-    local function tcsTrack(obj)
-        tcsOffFns[#tcsOffFns + 1] = function()
-            pcall(function() obj:SetValue(false) end)
-        end
-        return obj
-    end
-    local function tcsKey(obj, idx, text)
-        obj:AddKeyPicker(idx .. "Keybind", {
-            Default = "None",
-            Text = text or "Toggle Key",
-            SyncToggleState = true,
-            Mode = "Toggle",
-        })
-        return tcsTrack(obj)
-    end
+	-- === UI nativa Sirocco ======================================================
+	do
+		local win = Sirocco.new({
+			name = "tcs",
+			accentFrom = 4,
+			menuKey = Enum.KeyCode.Insert,
+			interfaceName = "Settings",
+		})
+		tcsNotify = function(msg) pcall(function() win:Notify(msg) end) end
 
-    -- ---------------- Reach ----------------
-    local grpReach = Tabs.TCS:AddLeftGroupbox("TCS Reach")
-    local reachTog, reachInfTog, ballReachTog
-    reachTog = grpReach:AddToggle("TCSReachToggle", {
-        Text = "Reach",
-        Default = false,
-        Tooltip = "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s; claim por ChangeOwner quando a bola esta livre. Desligue o Reach do Wyse base (os dois hookam __index/__namecall).",
-        Callback = function(on)
-            md.r.on = on
-            if on and md.b.on then
-                md.b.on = false
-                if ballReachTog then pcall(function() ballReachTog:SetValue(false) end) end
-            end
-            sync()
-        end,
-    })
-    reachTog = tcsKey(reachTog, "TCSReach", "Reach Toggle")
-    reachInfTog = grpReach:AddToggle("TCSReachInfToggle", {
-        Text = "Infinite Reach",
-        Default = false,
-        Tooltip = "Sem limite de distancia: pick devolve a bola sempre",
-        Callback = function(on)
-            md.r.inf = on
-            if on and md.r.on then
-                md.r.on = false
-                if reachTog then pcall(function() reachTog:SetValue(false) end) end
-            end
-            sync()
-        end,
-    })
-    grpReach:AddSlider("TCSReachSizeSlider", {
-        Text = "Reach Size (studs)",
-        Default = md.r.sz,
-        Min = 0.5,
-        Max = 100,
-        Rounding = 1,
-        Tooltip = "Distancia maxima bola-corpo para o Reach atuar; tambem e o raio do visualizador (x2)",
-        Callback = function(v)
-            md.r.sz = v
-            sync()
-        end,
-    })
-    grpReach:AddToggle("TCSReachVisToggle", {
-        Text = "Visualizer",
-        Default = false,
-        Tooltip = "Esfera no alvo do Reach",
-        Callback = function(on)
-            md.r.vis = on
-            sync()
-        end,
-    }):AddColorPicker("TCSReachVisColor", {
-        Default = md.r.c,
-        Title = "Visualizer Color",
-        Transparency = 1 - md.r.a,
-        Callback = function(c)
-            md.r.c = c
-        end,
-    })
-    grpReach:AddSlider("TCSReachVisTransSlider", {
-        Text = "Visualizer Transparency",
-        Default = md.r.a,
-        Min = 0,
-        Max = 1,
-        Rounding = 2,
-        Callback = function(v)
-            md.r.a = v
-        end,
-    })
+		-- defaults que no vea hub vinham da UI WindUI (aqui nascem nos controles)
+		md.r.sz = md.r.sz or 10
+		md.b.sz = md.b.sz or 10
+		md.g.cr = md.g.cr or 7
+		md.r.c = Color3.new(1, 1, 1)
+		md.b.c = Color3.new(1, 1, 1)
+		md.f.joy = false
 
-    -- ---------------- Ball Reach ----------------
-    local grpBallReach = Tabs.TCS:AddLeftGroupbox("TCS Reach Ball")
-    ballReachTog = grpBallReach:AddToggle("TCSBallReachToggle", {
-        Text = "Ball Reach",
-        Default = false,
-        Tooltip = "Reach com o alcance/visualizador na bola (tamanho = distancia maxima membro-bola)",
-        Callback = function(on)
-            md.b.on = on
-            if on then
-                if md.r.on then
-                    md.r.on = false
-                    if reachTog then pcall(function() reachTog:SetValue(false) end) end
-                end
-                if md.r.inf then
-                    md.r.inf = false
-                    if reachInfTog then pcall(function() reachInfTog:SetValue(false) end) end
-                end
-            end
-            sync()
-        end,
-    })
-    ballReachTog = tcsKey(ballReachTog, "TCSBallReach", "Ball Reach Toggle")
-    grpBallReach:AddSlider("TCSBallReachSizeSlider", {
-        Text = "Ball Reach Size (studs)",
-        Default = md.b.sz,
-        Min = 0.5,
-        Max = 100,
-        Rounding = 1,
-        Tooltip = "Distancia maxima dos membros ate a bola",
-        Callback = function(v)
-            md.b.sz = v
-            sync()
-        end,
-    })
-    grpBallReach:AddToggle("TCSBallReachVisToggle", {
-        Text = "Visualizer",
-        Default = false,
-        Tooltip = "Esfera na bola",
-        Callback = function(on)
-            md.b.vis = on
-            sync()
-        end,
-    }):AddColorPicker("TCSBallReachVisColor", {
-        Default = md.b.c,
-        Title = "Visualizer Color",
-        Transparency = 1 - md.b.a,
-        Callback = function(c)
-            md.b.c = c
-        end,
-    })
-    grpBallReach:AddSlider("TCSBallReachVisTransSlider", {
-        Text = "Visualizer Transparency",
-        Default = md.b.a,
-        Min = 0,
-        Max = 1,
-        Rounding = 2,
-        Callback = function(v)
-            md.b.a = v
-        end,
-    })
+		local refs = {}
+		local function track(name, ctrl)
+			refs[name] = ctrl
+			return ctrl
+		end
 
-    -- ---------------- Shield ----------------
-    local grpShield = Tabs.TCS:AddLeftGroupbox("TCS Shield")
-    local shieldTog = grpShield:AddToggle("TCSShieldToggle", {
-        Text = "Shield",
-        Default = false,
-        Tooltip = "Trava a posse: 7x ChangeOwner + ChangeValue por TPS a <= Shield Range, a cada 0.02 s",
-        Callback = function(on)
-            md.s.on = on
-            sync()
-        end,
-    })
-    tcsKey(shieldTog, "TCSShield", "Shield Toggle")
-    grpShield:AddSlider("TCSShieldRangeSlider", {
-        Text = "Shield Range (studs)",
-        Default = md.s.r,
-        Min = 2,
-        Max = 12,
-        Rounding = 0,
-        Tooltip = "So trava bolas (TPS) dentro desse raio do HRP",
-        Callback = function(v)
-            md.s.r = v
-        end,
-    })
+		-- ---------- visuais da bola (Ball ESP / Ball Trail, portados do EMF) ----------
+		-- o jogo remove Highlight filho direto da bola; por isso o Highlight mora numa pasta da camera com Adornee = bola
+		local esp = { on = false, fill = Color3.new(1, 1, 1), fa = 0.5, outline = Color3.fromRGB(200, 200, 200), oa = 1, items = {}, folder = nil }
+		-- o jogo destroi Attachment filho da bola; o Trail fica num Part-ancora nosso (pasta da camera) que segue a bola
+		local trl = { on = false, color = Color3.new(1, 1, 1), life = 0.5, items = {}, folder = nil }
+		local visCon
+		local function ballList()
+			local out = {}
+			for b in bls do
+				if b.Parent and isb(b) then out[#out + 1] = b end
+			end
+			return out
+		end
+		local function trlFolder()
+			local cam = ws.CurrentCamera
+			if trl.folder and trl.folder.Parent == cam then return trl.folder end
+			if trl.folder then pcall(function() trl.folder:Destroy() end) end
+			local f = Instance.new("Folder")
+			f.Name = rnd()
+			f.Parent = cam
+			trl.folder = f
+			return f
+		end
+		local function trailRemove(b)
+			local it = trl.items[b]
+			if not it then return end
+			pcall(function() it.trail:Destroy() end)
+			pcall(function() it.a0:Destroy() end)
+			pcall(function() it.a1:Destroy() end)
+			pcall(function() it.part:Destroy() end)
+			trl.items[b] = nil
+		end
+		local function trailAdd(b)
+			if trl.items[b] then return end
+			local ap = Instance.new("Part")
+			ap.Name = rnd()
+			ap.Anchored, ap.CanCollide, ap.CanTouch, ap.CanQuery, ap.CastShadow, ap.Massless = true, false, false, false, false, true
+			ap.Transparency = 1
+			ap.Size = Vector3.new(0.01, 0.01, 0.01)
+			ap.CFrame = b.CFrame
+			ap.Parent = trlFolder()
+			local a0 = Instance.new("Attachment")
+			a0.Name = "TCS_Trail0"
+			a0.Parent = ap
+			local a1 = Instance.new("Attachment")
+			a1.Name = "TCS_Trail1"
+			a1.Position = Vector3.new(0, 0.5, 0)
+			a1.Parent = ap
+			local t = Instance.new("Trail")
+			t.Name = "TCS_Trail"
+			t.Attachment0, t.Attachment1 = a0, a1
+			t.Lifetime = trl.life
+			t.MinLength = 0
+			t.FaceCamera = true
+			t.LightEmission = 1
+			t.LightInfluence = 0
+			t.Color = ColorSequence.new(trl.color)
+			t.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+			t.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0) })
+			t.Parent = ap
+			trl.items[b] = { part = ap, a0 = a0, a1 = a1, trail = t }
+		end
+		local function espFolder()
+			local cam = ws.CurrentCamera
+			if esp.folder and esp.folder.Parent == cam then return esp.folder end
+			if esp.folder then pcall(function() esp.folder:Destroy() end) end
+			local f = Instance.new("Folder")
+			f.Name = rnd()
+			f.Parent = cam
+			esp.folder = f
+			return f
+		end
+		local function espAdd(b)
+			local h = Instance.new("Highlight")
+			h.Name = "TCS_ESP"
+			h.Adornee = b
+			h.FillColor = esp.fill
+			h.FillTransparency = 1 - esp.fa
+			h.OutlineColor = esp.outline
+			h.OutlineTransparency = 1 - esp.oa
+			h.Parent = espFolder()
+			esp.items[b] = h
+		end
+		local function espPaint()
+			for _, h in pairs(esp.items) do
+				pcall(function()
+					h.FillColor, h.FillTransparency = esp.fill, 1 - esp.fa
+					h.OutlineColor, h.OutlineTransparency = esp.outline, 1 - esp.oa
+				end)
+			end
+		end
+		local function trailPaint()
+			for _, it in pairs(trl.items) do
+				pcall(function()
+					it.trail.Color = ColorSequence.new(trl.color)
+					it.trail.Lifetime = trl.life
+				end)
+			end
+		end
+		local function visStep()
+			if esp.on then
+				local live = {}
+				for _, b in ipairs(ballList()) do
+					live[b] = true
+					if not esp.items[b] then espAdd(b) end
+				end
+				for b, h in pairs(esp.items) do
+					if not live[b] or not b.Parent then
+						pcall(function() h:Destroy() end)
+						esp.items[b] = nil
+					end
+				end
+				if not next(esp.items) and esp.folder then
+					pcall(function() esp.folder:Destroy() end)
+					esp.folder = nil
+				end
+			elseif next(esp.items) then
+				for b, h in pairs(esp.items) do
+					pcall(function() h:Destroy() end)
+					esp.items[b] = nil
+				end
+				if esp.folder then
+					pcall(function() esp.folder:Destroy() end)
+					esp.folder = nil
+				end
+			end
+			if trl.on then
+				local live = {}
+				for _, b in ipairs(ballList()) do
+					live[b] = true
+					trailAdd(b)
+					local it = trl.items[b]
+					if it then it.part.CFrame = b.CFrame end
+				end
+				for b in pairs(trl.items) do
+					if not live[b] or not b.Parent then trailRemove(b) end
+				end
+				if not next(trl.items) and trl.folder then
+					pcall(function() trl.folder:Destroy() end)
+					trl.folder = nil
+				end
+			elseif next(trl.items) then
+				for b in pairs(trl.items) do trailRemove(b) end
+				if trl.folder then
+					pcall(function() trl.folder:Destroy() end)
+					trl.folder = nil
+				end
+			end
+		end
+		local function visSync()
+			if (esp.on or trl.on) and not visCon then
+				visCon = rs.Heartbeat:Connect(visStep)
+			elseif not (esp.on or trl.on) and visCon then
+				visCon:Disconnect()
+				visCon = nil
+			end
+			visStep()
+		end
 
-    -- ---------------- Silent Aim Pass ----------------
-    local grpSpass = Tabs.TCS:AddLeftGroupbox("TCS Silent Aim Pass")
-    local spassTog = grpSpass:AddToggle("TCSSpassToggle", {
-        Text = "Silent Aim Pass",
-        Default = false,
-        Tooltip = "Corrige a direcao da bola no piersching (BodyVelocity com nome do player, >= 40 studs/s) para o aliado mais aberto",
-        Callback = function(on)
-            md.sp.on = on
-            spass.reset()
-            sync()
-        end,
-    })
-    tcsKey(spassTog, "TCSSpass", "Silent Aim Pass Toggle")
+		local allOff, stopTCS
 
-    -- ---------------- Silent Aim ----------------
-    local grpAim = Tabs.TCS:AddLeftGroupbox("TCS Silent Aim")
-    grpAim:AddDropdown("TCSAimModeDropdown", {
-        Values = { "Legit", "Blatant" },
-        Default = xcfg.aimmode,
-        Text = "Aim Mode",
-        Callback = function(v)
-            local m = type(v) == "table" and v[1] or v
-            if m == "Legit" or m == "Blatant" then xscfg("aimmode", m) end
-        end,
-    })
-    local aimTog = grpAim:AddToggle("TCSAimToggle", {
-        Text = "Silent Aim",
-        Default = false,
-        Tooltip = "Curva a bola em voo (velocidade horizontal >= 8 studs/s) para o alvo salvo; clique em Set Target para marcar o ponto",
-        Callback = function(on)
-            xsflg("aim", on)
-            if on then aim.save(true) end
-        end,
-    })
-    tcsKey(aimTog, "TCSAim", "Silent Aim Toggle")
-    grpAim:AddSlider("TCSAimPowerSlider", {
-        Text = "Curve Strength",
-        Default = xcfg.aimpower,
-        Min = 1,
-        Max = 5,
-        Rounding = 1,
-        Callback = function(v)
-            xscfg("aimpower", v)
-        end,
-    })
-    grpAim:AddButton("TCSAimTargetBtn", {
-        Text = "Set Target (mira no centro da camera)",
-        Func = function()
-            aim.save()
-        end,
-    })
-    grpAim:AddToggle("TCSAimArrowsToggle", {
-        Text = "Arrows (mover alvo)",
-        Default = false,
-        Tooltip = "Mostra o painel nas setas para ajustar o alvo salvo (up/down/left/right)",
-        Callback = function(on)
-            xsflg("arrows", on)
-        end,
-    })
-    grpAim:AddToggle("TCSAimAnglerToggle", {
-        Text = "Perfect angler bar",
-        Default = false,
-        Tooltip = "Trava AngleBarValue em 27 (R) / 13 (normal) enquanto segura R ou T",
-        Callback = function(on)
-            xsflg("perfectangler", on)
-        end,
-    })
+		-- ======================== BOLA ========================
+		local tabBola = win:Tab("Bola", "volleyball")
 
-    -- ---------------- GK ----------------
-    local grpGK = Tabs.TCS:AddLeftGroupbox("TCS GK")
-    local gkCatchTog = grpGK:AddToggle("TCSGKCatchToggle", {
-        Text = "Auto Catch",
-        Default = false,
-        Tooltip = "Goleiro: chama ToolManagement.CatchTheBall() + firetouchinterest quando a bola vem pro gol",
-        Callback = function(on)
-            md.g.catch = on
-            sync()
-        end,
-    })
-    tcsKey(gkCatchTog, "TCSGKCatch", "Auto Catch Toggle")
-    grpGK:AddSlider("TCSGKCatchRangeSlider", {
-        Text = "Catch Range (studs)",
-        Default = md.g.cr,
-        Min = 3,
-        Max = 45,
-        Rounding = 0,
-        Tooltip = "Distancia maxima bola-HRP para o Auto Catch",
-        Callback = function(v)
-            md.g.cr = v
-        end,
-    })
-    local gkDiveTog = grpGK:AddToggle("TCSGKDiveToggle", {
-        Text = "Auto Dive",
-        Default = false,
-        Tooltip = "Goleiro: calcula a bola e dispara o mergulho (firesignal nos botoes GK do Start.ImageLabel)",
-        Callback = function(on)
-            md.g.dive = on
-            sync()
-        end,
-    })
-    tcsKey(gkDiveTog, "TCSGKDive", "Auto Dive Toggle")
-    local gkLegitTog = grpGK:AddToggle("TCSGKLegitDiveToggle", {
-        Text = "Auto dive legitclick",
-        Default = false,
-        Tooltip = "Mesmo mergulho, porem clicando os botoes da GKFrame (golpe legitimo de input)",
-        Callback = function(on)
-            md.g.legitdive = on
-            sync()
-        end,
-    })
-    tcsKey(gkLegitTog, "TCSGKLegitDive", "Auto dive legitclick Toggle")
+		local reachCtrl, infCtrl, ballReachCtrl
+		local reachCard = tabBola:Card("Reach", "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s", { side = "left" })
+		reachCtrl = track("reach", reachCard:Checkbox("Reach", {
+			default = false,
+			callback = function(v)
+				md.r.on = v
+				if v then
+					if md.r.inf then md.r.inf = false if infCtrl then infCtrl:Set(false, true) end end
+					if md.b.on then md.b.on = false if ballReachCtrl then ballReachCtrl:Set(false, true) end end
+				end
+				sync()
+			end,
+		}))
+		reachCard:Keybind("Reach Key", { default = nil, mode = "Toggle", sync = reachCtrl })
+		infCtrl = track("reachInf", reachCard:Checkbox("Infinite Reach", {
+			default = false,
+			callback = function(v)
+				md.r.inf = v
+				if v then
+					if md.r.on then md.r.on = false if reachCtrl then reachCtrl:Set(false, true) end end
+					if md.b.on then md.b.on = false if ballReachCtrl then ballReachCtrl:Set(false, true) end end
+				end
+				sync()
+			end,
+		}))
+		track("reachSz", reachCard:Slider("Reach Size", {
+			min = 0.5, max = 100, step = 0.5, default = md.r.sz, format = "%.1f st",
+			callback = function(v) md.r.sz = v sync() end,
+		}))
+		track("reachVis", reachCard:Checkbox("Visualizer", {
+			default = false,
+			callback = function(v) md.r.vis = v sync() end,
+		}))
+		track("reachCol", reachCard:Color("Visualizer Color", {
+			default = Color3.new(1, 1, 1), alpha = 0.2,
+			callback = function(c, a) md.r.c, md.r.a = c, 1 - a end,
+		}))
 
-    -- ---------------- Auto Tackle ----------------
-    local grpTackle = Tabs.TCS:AddRightGroupbox("TCS Auto Tackle")
-    local tackleTog = grpTackle:AddToggle("TCSTackleToggle", {
-        Text = "Auto Tackle",
-        Default = false,
-        Tooltip = "ChangeOwner(b, \"Tackle\") quando a bola passa perto de um rival",
-        Callback = function(on)
-            md.t.on = on
-            sync()
-        end,
-    })
-    tcsKey(tackleTog, "TCSTackle", "Auto Tackle Toggle")
-    grpTackle:AddSlider("TCSTackleMsSlider", {
-        Text = "Tackle Ms",
-        Default = md.t.ms,
-        Min = 1,
-        Max = 1000,
-        Rounding = 0,
-        Tooltip = "Intervalo minimo entre tackles (ms)",
-        Callback = function(v)
-            md.t.ms = v
-        end,
-    })
-    grpTackle:AddToggle("TCSTackleReachToggle", {
-        Text = "Custom Reach",
-        Default = false,
-        Tooltip = "Usa Reach Size em vez da distancia padrao do tackle",
-        Callback = function(on)
-            md.t.reach = on
-        end,
-    })
-    grpTackle:AddSlider("TCSTackleReachSizeSlider", {
-        Text = "Reach Size (studs)",
-        Default = md.t.rs,
-        Min = 1,
-        Max = 45,
-        Rounding = 1,
-        Callback = function(v)
-            md.t.rs = v
-        end,
-    })
+		local ballCard = tabBola:Card("Reach Ball", "Reach com o alcance e o visualizador na bola (tamanho = distancia maxima membro-bola)", { side = "left" })
+		ballReachCtrl = track("ballReach", ballCard:Checkbox("Ball Reach", {
+			default = false,
+			callback = function(v)
+				md.b.on = v
+				if v then
+					if md.r.on then md.r.on = false if reachCtrl then reachCtrl:Set(false, true) end end
+					if md.r.inf then md.r.inf = false if infCtrl then infCtrl:Set(false, true) end end
+				end
+				sync()
+			end,
+		}))
+		ballCard:Keybind("Ball Reach Key", { default = nil, mode = "Toggle", sync = ballReachCtrl })
+		track("ballReachSz", ballCard:Slider("Ball Reach Size", {
+			min = 0.5, max = 100, step = 0.5, default = md.b.sz, format = "%.1f st",
+			callback = function(v) md.b.sz = v sync() end,
+		}))
+		track("ballReachVis", ballCard:Checkbox("Visualizer", {
+			default = false,
+			callback = function(v) md.b.vis = v sync() end,
+		}))
+		track("ballReachCol", ballCard:Color("Visualizer Color", {
+			default = Color3.new(1, 1, 1), alpha = 0.2,
+			callback = function(c, a) md.b.c, md.b.a = c, 1 - a end,
+		}))
 
-    -- ---------------- Auto Domain ----------------
-    local grpDom = Tabs.TCS:AddRightGroupbox("TCS Auto Domain")
-    local domTog = grpDom:AddToggle("TCSDomainToggle", {
-        Text = "Auto Domain",
-        Default = false,
-        Tooltip = "Domina a bola que chega: Chest / Stop Ball / Precision Dribble (firesignal ou KeyF/KeyQ)",
-        Callback = function(on)
-            md.d.on = on
-            sync()
-        end,
-    })
-    tcsKey(domTog, "TCSDomain", "Auto Domain Toggle")
-    grpDom:AddDropdown("TCSDomainMoveDropdown", {
-        Values = { "chest", "stop ball", "precision dribble" },
-        Default = md.d.mv,
-        Text = "Move",
-        Callback = function(v)
-            md.d.mv = v
-        end,
-    })
-    grpDom:AddSlider("TCSDomainDistSlider", {
-        Text = "Distance (studs)",
-        Default = md.d.dist,
-        Min = 1,
-        Max = 30,
-        Rounding = 0,
-        Callback = function(v)
-            md.d.dist = v
-        end,
-    })
-    grpDom:AddSlider("TCSDomainCdSlider", {
-        Text = "Cooldown (s)",
-        Default = md.d.cd,
-        Min = 0,
-        Max = 0.5,
-        Rounding = 2,
-        Callback = function(v)
-            md.d.cd = v
-        end,
-    })
-    grpDom:AddToggle("TCSDomainReachToggle", {
-        Text = "Custom Reach",
-        Default = false,
-        Tooltip = "Usa Reach Size em vez de Distance",
-        Callback = function(on)
-            md.d.reach = on
-        end,
-    })
-    grpDom:AddSlider("TCSDomainReachSizeSlider", {
-        Text = "Reach Size (studs)",
-        Default = md.d.rs,
-        Min = 1,
-        Max = 45,
-        Rounding = 1,
-        Callback = function(v)
-            md.d.rs = v
-        end,
-    })
+		local shieldCard = tabBola:Card("Shield", "Trava a posse: 7x ChangeOwner + ChangeValue por TPS dentro do raio, a cada 0.02 s", { side = "left" })
+		local shieldCtrl = track("shield", shieldCard:Checkbox("Shield", {
+			default = false,
+			callback = function(v) md.s.on = v sync() end,
+		}))
+		shieldCard:Keybind("Shield Key", { default = nil, mode = "Toggle", sync = shieldCtrl })
+		track("shieldRange", shieldCard:Slider("Shield Range", {
+			min = 2, max = 12, step = 1, default = md.s.r, format = "%.0f st",
+			callback = function(v) md.s.r = v end,
+		}))
 
-    -- ---------------- Auto Leg ----------------
-    local grpLeg = Tabs.TCS:AddRightGroupbox("TCS Auto Leg")
-    local legTog = grpLeg:AddToggle("TCSLegToggle", {
-        Text = "Auto Leg",
-        Default = false,
-        Tooltip = "Troca o pe (ToolManagement.Set R/L + check) conforme o lado de onde a bola chega e atualiza o botao Foot",
-        Callback = function(on)
-            md.l.on = on
-            sync()
-        end,
-    })
-    tcsKey(legTog, "TCSLeg", "Auto Leg Toggle")
+		local espCard = tabBola:Card("Ball ESP", "Highlight na bola (contorno cinza + preenchimento branco translucido)", { side = "left" })
+		track("esp", espCard:Checkbox("Ball ESP", {
+			default = false,
+			callback = function(v) esp.on = v visSync() end,
+		}))
+		track("espFill", espCard:Color("Fill Color", {
+			default = Color3.new(1, 1, 1), alpha = 0.5,
+			callback = function(c, a) esp.fill, esp.fa = c, a espPaint() end,
+		}))
+		track("espOutline", espCard:Color("Outline Color", {
+			default = Color3.fromRGB(200, 200, 200), alpha = 1,
+			callback = function(c, a) esp.outline, esp.oa = c, a espPaint() end,
+		}))
 
-    -- ---------------- Auto Skill ----------------
-    local grpSkill = Tabs.TCS:AddRightGroupbox("TCS Auto Skill")
-    local skillTog = grpSkill:AddToggle("TCSSkillToggle", {
-        Text = "Auto Skill",
-        Default = false,
-        Tooltip = "Com a bola e um rival perto: executa a skill (inputs das GuiButton via firesignal; os KeyX achados por filtergc)",
-        Callback = function(on)
-            md.sk.on = on
-            sync()
-        end,
-    })
-    tcsKey(skillTog, "TCSSkill", "Auto Skill Toggle")
-    grpSkill:AddDropdown("TCSSkillModeDropdown", {
-        Values = { "lateral", "drag back", "lambreta", "fake shot", "custom" },
-        Default = md.sk.mode,
-        Text = "Mode",
-        Callback = function(v)
-            md.sk.mode = v
-        end,
-    })
-    grpSkill:AddSlider("TCSSkillDelaySlider", {
-        Text = "Delay Ms",
-        Default = md.sk.delay,
-        Min = 100,
-        Max = 800,
-        Rounding = 0,
-        Tooltip = "Espera entre skills (ms)",
-        Callback = function(v)
-            md.sk.delay = v
-        end,
-    })
-    grpSkill:AddDivider()
-    for i = 1, 10 do
-        local key = "k" .. i
-        local cur = md.sk[key]
-        grpSkill:AddInput("TCSSkillKeyInput" .. i, {
-            Text = "Skill " .. i .. " (custom)",
-            Default = (cur == nil or cur == "none") and "" or cur,
-            Placeholder = "q / e / r / t / y / f / g / h / z / x / c / v / b / n / m",
-            Callback = function(v)
-                local s = string.lower(string.match(tostring(v or ""), "^%s*(.-)%s*$") or "")
-                if s == "" then s = "none" end
-                md.sk[key] = s
-            end,
-        })
-    end
+		local predCard = tabBola:Card("Ball Predict", "Trajetoria prevista da bola em triangulos + circulo de pouso", { side = "right" })
+		track("predict", predCard:Checkbox("Trajectory", {
+			default = false,
+			callback = function(v) md.v.on = v sync() end,
+		}))
+		track("predictCol", predCard:Color("Predict Color", {
+			default = Color3.new(1, 1, 1), opacity = false,
+			callback = function(c) md.v.c = c end,
+		}))
 
-    -- ---------------- Auto Follow ----------------
-    local grpFollow = Tabs.TCS:AddRightGroupbox("TCS Auto Follow")
-    local followTog = grpFollow:AddToggle("TCSFollowToggle", {
-        Text = "Follow ball",
-        Default = false,
-        Tooltip = "Humanoid:Move() na direcao da bola com previsao (para quando voce move o controle)",
-        Callback = function(on)
-            md.f.on = on
-            sync()
-        end,
-    })
-    tcsKey(followTog, "TCSFollow", "Follow ball Toggle")
-    grpFollow:AddToggle("TCSFollowJoyToggle", {
-        Text = "Joystick (thumbstick legit)",
-        Default = md.f.joy == true,
-        Tooltip = "Usa o controle do PlayerModule (ctl:Move) em vez de Humanoid:Move; mostra o joystick na tela",
-        Callback = function(on)
-            md.f.joy = on
-            sync()
-        end,
-    })
+		local trailCard = tabBola:Card("Ball Trail", "Rastro na bola: Trail preso em dois Attachment (Wyse_Trail0/1 -> TCS_Trail0/1)", { side = "right" })
+		track("trail", trailCard:Checkbox("Ball Trail", {
+			default = false,
+			callback = function(v) trl.on = v visSync() end,
+		}))
+		track("trailCol", trailCard:Color("Trail Color", {
+			default = Color3.new(1, 1, 1), opacity = false,
+			callback = function(c) trl.color = c trailPaint() end,
+		}))
+		track("trailLife", trailCard:Slider("Lifetime", {
+			min = 0.1, max = 1, step = 0.05, default = 0.5, format = "%.2f s",
+			callback = function(v) trl.life = v trailPaint() end,
+		}))
 
-    -- ---------------- Hambolo ----------------
-    local grpHambolo = Tabs.TCS:AddRightGroupbox("TCS Hambolo")
-    local hamboloTog = grpHambolo:AddToggle("TCSHamboloToggle", {
-        Text = "Hambolo",
-        Default = false,
-        Tooltip = "No pulo: levanta a bola (AssemblyLinearVelocity.Y) por ~0.22 s para passar por cima do rival",
-        Callback = function(on)
-            hcfg.HamboloEnabled = on
-            if not on then hU = 0 end
-            sync()
-        end,
-    })
-    tcsKey(hamboloTog, "TCSHambolo", "Hambolo Toggle")
-    grpHambolo:AddSlider("TCSHamboloHeightSlider", {
-        Text = "Hambolo Height (1..5)",
-        Default = hcfg.AlturaHambolo,
-        Min = 1,
-        Max = 5,
-        Rounding = 0,
-        Callback = function(v)
-            hcfg.AlturaHambolo = v
-        end,
-    })
-    grpHambolo:AddToggle("TCSHamboloJumpToggle", {
-        Text = "Auto Jump",
-        Default = false,
-        Tooltip = "Pula sozinho quando a bola chega perto no ar/na frente",
-        Callback = function(on)
-            hcfg.AutoJump = on
-            sync()
-        end,
-    })
-    grpHambolo:AddToggle("TCSHamboloDomToggle", {
-        Text = "Auto Domain (bola caindo)",
-        Default = false,
-        Tooltip = "Quando o Hambolo levanta a bola, domina ao cair (mesmo Move/Cd do Auto Domain)",
-        Callback = function(on)
-            hcfg.AutoDomain = on
-            sync()
-        end,
-    })
+		-- ======================== AUTO ========================
+		local tabAuto = win:Tab("Auto", "target")
 
-    -- ---------------- Ball Predict ----------------
-    local grpPredict = Tabs.TCS:AddRightGroupbox("TCS Ball Predict")
-    grpPredict:AddToggle("TCSPredictToggle", {
-        Text = "Ball Predict (trajetoria)",
-        Default = false,
-        Tooltip = "Trajetoria prevista da bola em triangulos + circulo de pouso",
-        Callback = function(on)
-            md.v.on = on
-            sync()
-        end,
-    }):AddColorPicker("TCSPredictColor", {
-        Default = md.v.c,
-        Title = "Predict Color",
-        Callback = function(c)
-            md.v.c = c
-        end,
-    })
+		local tackleCard = tabAuto:Card("Auto Tackle", "ChangeOwner(bola, \"Tackle\") quando a bola passa perto de um rival", { side = "left" })
+		local tackleCtrl = track("tackle", tackleCard:Checkbox("Auto Tackle", {
+			default = false,
+			callback = function(v) md.t.on = v sync() end,
+		}))
+		tackleCard:Keybind("Auto Tackle Key", { default = nil, mode = "Toggle", sync = tackleCtrl })
+		track("tackleMs", tackleCard:Slider("Tackle Ms", {
+			min = 1, max = 1000, step = 5, default = md.t.ms, format = "%.0f ms",
+			callback = function(v) md.t.ms = v end,
+		}))
+		track("tackleReach", tackleCard:Checkbox("Custom Reach", {
+			default = false,
+			callback = function(v) md.t.reach = v end,
+		}))
+		track("tackleRs", tackleCard:Slider("Reach Size", {
+			min = 1, max = 45, step = 0.5, default = md.t.rs, format = "%.1f st",
+			callback = function(v) md.t.rs = v end,
+		}))
 
-    -- ---------------- Misc ----------------
-    local grpMisc = Tabs.TCS:AddRightGroupbox("TCS Misc")
-    grpMisc:AddToggle("TCSPlatformToggle", {
-        Text = "Platform Spoofer",
-        Default = false,
-        Tooltip = "Forca lp.Platform via ReplicatedStorage.Client:FireServer(\"Platform\", 1|2|3) e mantem o atributo",
-        Callback = function(on)
-            md.p.on = on
-            sync()
-        end,
-    })
-    grpMisc:AddDropdown("TCSPlatformDropdown", {
-        Values = { "pc", "mobile", "console" },
-        Default = md.p.v,
-        Text = "Platform",
-        Callback = function(v)
-            md.p.v = v
-            sync()
-        end,
-    })
-    grpMisc:AddDivider()
-    grpMisc:AddToggle("TCSAvaToggle", {
-        Text = "Avatar Stealer",
-        Default = false,
-        Tooltip = "Veste no seu personagem os acessorios/corpo de outro jogador (mesmo esquema do vea hub)",
-        Callback = function(on)
-            md.a.on = on
-            sync()
-        end,
-    })
-    grpMisc:AddInput("TCSAvaNameInput", {
-        Text = "Username (avatar)",
-        Default = md.a.n or "",
-        Placeholder = "username robux",
-        Callback = function(v)
-            md.a.n = tostring(v or "")
-            sync()
-        end,
-    })
-    grpMisc:AddDivider()
-    grpMisc:AddButton("TCSStopAllBtn", {
-        Text = "Desligar tudo (TCS)",
-        DoubleClick = false,
-        Func = function()
-            for _, m in md do if m.on then m.on = false end end
-            md.g.dive, md.g.catch, md.g.legitdive = false, false, false
-            md.r.inf = false
-            hcfg.HamboloEnabled, hcfg.AutoJump, hcfg.AutoDomain = false, false, false
-            hU = 0
-            for _, f in tcsOffFns do f() end
-            sync()
-        end,
-    })
+		local domCard = tabAuto:Card("Auto Domain", "Domina a bola que chega: Chest / Stop Ball / Precision Dribble (firesignal ou KeyF/KeyQ)", { side = "left" })
+		local domCtrl = track("domain", domCard:Checkbox("Auto Domain", {
+			default = false,
+			callback = function(v) md.d.on = v sync() end,
+		}))
+		domCard:Keybind("Auto Domain Key", { default = nil, mode = "Toggle", sync = domCtrl })
+		track("domainMove", domCard:Dropdown("Move", {
+			items = { "chest", "stop ball", "precision dribble" }, default = md.d.mv,
+			callback = function(_, name) md.d.mv = name end,
+		}))
+		track("domainDist", domCard:Slider("Distance", {
+			min = 1, max = 30, step = 1, default = md.d.dist, format = "%.0f st",
+			callback = function(v) md.d.dist = v end,
+		}))
+		track("domainCd", domCard:Slider("Cooldown", {
+			min = 0, max = 0.5, step = 0.05, default = md.d.cd, format = "%.2f s",
+			callback = function(v) md.d.cd = v end,
+		}))
+		track("domainReach", domCard:Checkbox("Custom Reach", {
+			default = false,
+			callback = function(v) md.d.reach = v end,
+		}))
+		track("domainRs", domCard:Slider("Reach Size", {
+			min = 1, max = 45, step = 0.5, default = md.d.rs, format = "%.1f st",
+			callback = function(v) md.d.rs = v end,
+		}))
 
-    -- === teardown (chamado por _G.Wyse.unload) ================================
-    local function stopTCS()
-        for _, m in md do if m.on then m.on = false end end
-        md.g.dive, md.g.catch, md.g.legitdive = false, false, false
-        md.r.inf = false
-        hcfg.HamboloEnabled, hcfg.AutoJump, hcfg.AutoDomain = false, false, false
-        md.p.on, md.a.on = false, false
-        hU = 0
-        for _, f in tcsOffFns do f() end
-        sync()
-        shd.stop()
-        gk.stop()
-        if xstep then pcall(function() xstep:Disconnect() end); xstep = nil end
-        if jC then pcall(function() jC:Disconnect() end); jC = nil end
-        ang.set(false)
-        aim.clear()
-        aui.set(false)
-        for _, c in cons do pcall(function() c:Disconnect() end) end
-        for _, c in arm do pcall(function() c:Disconnect() end) end
-        table.clear(cons)
-        table.clear(arm)
-    end
+		local legCard = tabAuto:Card("Auto Leg", "Troca o pe (ToolManagement R/L + botao Foot) conforme o lado de onde a bola chega", { side = "left" })
+		local legCtrl = track("leg", legCard:Checkbox("Auto Leg", {
+			default = false,
+			callback = function(v) md.l.on = v sync() end,
+		}))
+		legCard:Keybind("Auto Leg Key", { default = nil, mode = "Toggle", sync = legCtrl })
 
-    xync()
+		local skillCard = tabAuto:Card("Auto Skill", "Com a bola e um rival perto: executa a skill (inputs das GuiButton via firesignal)", { side = "left" })
+		local skillCtrl = track("skill", skillCard:Checkbox("Auto Skill", {
+			default = false,
+			callback = function(v) md.sk.on = v sync() end,
+		}))
+		skillCard:Keybind("Auto Skill Key", { default = nil, mode = "Toggle", sync = skillCtrl })
+		track("skillMode", skillCard:Dropdown("Mode", {
+			items = { "lateral", "drag back", "lambreta", "fake shot", "custom" }, default = md.sk.mode,
+			callback = function(_, name) md.sk.mode = name end,
+		}))
+		track("skillDelay", skillCard:Slider("Delay", {
+			min = 100, max = 800, step = 10, default = md.sk.delay, format = "%.0f ms",
+			callback = function(v) md.sk.delay = v end,
+		}))
+		skillCard:Divider()
+		for i = 1, 10 do
+			local key = "k" .. i
+			local cur = md.sk[key]
+			track("skillKey" .. i, skillCard:Input("Skill " .. i .. " (custom)", {
+				default = (cur == nil or cur == "none") and "" or cur,
+				placeholder = "q / e / r / t / y / f / g / h / z / x / c / v / b / n / m",
+				callback = function(v)
+					local s = string.lower(string.match(tostring(v or ""), "^%s*(.-)%s*$") or "")
+					md.sk[key] = s == "" and "none" or s
+				end,
+			}))
+		end
 
-    return {
-        active = true,
-        config = md,
-        aim = xcfg,
-        hambolo = hcfg,
-        sync = sync,
-        aimSync = xync,
-        stop = stopTCS,
-    }
+		local followCard = tabAuto:Card("Auto Follow", "Humanoid:Move() na direcao da bola com previsao (para quando voce move o controle)", { side = "right" })
+		local followCtrl = track("follow", followCard:Checkbox("Follow Ball", {
+			default = false,
+			callback = function(v) md.f.on = v sync() end,
+		}))
+		followCard:Keybind("Follow Ball Key", { default = nil, mode = "Toggle", sync = followCtrl })
+		track("followCtl", followCard:Checkbox("Joystick (PlayerModule)", {
+			default = false,
+			callback = function(v) md.f.legit = v sync() end,
+		}))
+		track("followJoy", followCard:Checkbox("Show Joystick", {
+			default = false,
+			callback = function(v) md.f.joy = v sync() end,
+		}))
+
+		local hamCard = tabAuto:Card("Hambolo", "No pulo: levanta a bola (AssemblyLinearVelocity.Y) por ~0.22 s para passar por cima do rival", { side = "right" })
+		local hamCtrl = track("hambolo", hamCard:Checkbox("Hambolo", {
+			default = false,
+			callback = function(v)
+				hcfg.HamboloEnabled = v
+				if not v then hU = 0 end
+				sync()
+			end,
+		}))
+		hamCard:Keybind("Hambolo Key", { default = nil, mode = "Toggle", sync = hamCtrl })
+		track("hamboloH", hamCard:Slider("Height", {
+			min = 1, max = 5, step = 1, default = hcfg.AlturaHambolo, format = "%.0f",
+			callback = function(v) hcfg.AlturaHambolo = v end,
+		}))
+		track("hamboloJump", hamCard:Checkbox("Auto Jump", {
+			default = false,
+			callback = function(v) hcfg.AutoJump = v sync() end,
+		}))
+		track("hamboloDom", hamCard:Checkbox("Auto Domain (falling ball)", {
+			default = false,
+			callback = function(v) hcfg.AutoDomain = v sync() end,
+		}))
+
+		-- ======================== GK ========================
+		local tabGK = win:Tab("GK", "user")
+
+		local catchCard = tabGK:Card("GK Catch", "Goleiro: ToolManagement.CatchTheBall() + firetouchinterest quando a bola vem pro gol", { side = "left" })
+		local catchCtrl = track("gkCatch", catchCard:Checkbox("Auto Catch", {
+			default = false,
+			callback = function(v) md.g.catch = v sync() end,
+		}))
+		catchCard:Keybind("Auto Catch Key", { default = nil, mode = "Toggle", sync = catchCtrl })
+		track("gkRange", catchCard:Slider("Catch Range", {
+			min = 3, max = 45, step = 1, default = md.g.cr, format = "%.0f st",
+			callback = function(v) md.g.cr = v end,
+		}))
+
+		local diveCard = tabGK:Card("GK Dive", "Goleiro: calcula a bola e dispara o mergulho (firesignal nos botoes GK do Start.ImageLabel)", { side = "right" })
+		local diveCtrl = track("gkDive", diveCard:Checkbox("Auto Dive", {
+			default = false,
+			callback = function(v) md.g.dive = v sync() end,
+		}))
+		diveCard:Keybind("Auto Dive Key", { default = nil, mode = "Toggle", sync = diveCtrl })
+		local legitCtrl = track("gkLegit", diveCard:Checkbox("Auto dive legitclick", {
+			default = false,
+			callback = function(v) md.g.legitdive = v sync() end,
+		}))
+		diveCard:Keybind("Legit Dive Key", { default = nil, mode = "Toggle", sync = legitCtrl })
+
+		-- ======================== SILENT AIM ========================
+		local tabAim = win:Tab("Silent Aim", "eye")
+		local passCard = tabAim:Card("Silent Aim Pass", "Corrige a direcao do passe (BodyVelocity com nome do player, >= 40 studs/s) para o aliado mais aberto", { side = "left" })
+		local passCtrl = track("spass", passCard:Checkbox("Silent Aim Pass", {
+			default = false,
+			callback = function(v)
+				md.sp.on = v
+				if not v then spass.reset() end
+				sync()
+			end,
+		}))
+		passCard:Keybind("Silent Aim Pass Key", { default = nil, mode = "Toggle", sync = passCtrl })
+		local aimCard = tabAim:Card("Silent Aim", "Curva a bola em voo para o alvo salvo; Set Target marca o ponto no centro da camera", { side = "left" })
+		local aimCtrl = track("aim", aimCard:Checkbox("Silent Aim", {
+			default = false,
+			callback = function(v)
+				xsflg("aim", v)
+				if v then aim.save(true) end
+			end,
+		}))
+		aimCard:Keybind("Silent Aim Key", { default = nil, mode = "Toggle", sync = aimCtrl })
+		track("aimMode", aimCard:Segment("Mode", {
+			items = { "Legit", "Blatant" }, default = (xcfg.aimmode == "Blatant") and 2 or 1,
+			callback = function(_, name) xscfg("aimmode", name) end,
+		}))
+		track("aimPower", aimCard:Slider("Curve Strength", {
+			min = 1, max = 5, step = 0.1, default = xcfg.aimpower, format = "%.1f",
+			callback = function(v) xscfg("aimpower", v) end,
+		}))
+		aimCard:Button("Set Target (camera center)", function() aim.save() end)
+		track("aimArrows", aimCard:Checkbox("Arrows (move target)", {
+			default = false,
+			callback = function(v) xsflg("arrows", v) end,
+		}))
+		track("aimAngler", aimCard:Checkbox("Perfect angler bar", {
+			default = false,
+			callback = function(v) xsflg("perfectangler", v) end,
+		}))
+
+		-- ======================== MISC ========================
+		local tabMisc = win:Tab("Misc", "footprints")
+
+		local platCard = tabMisc:Card("Platform", "Forca lp.Platform via ReplicatedStorage.Client:FireServer(\"Platform\", 1|2|3) e mantem o atributo", { side = "left" })
+		track("platform", platCard:Checkbox("Platform Spoofer", {
+			default = false,
+			callback = function(v) md.p.on = v sync() end,
+		}))
+		track("platformPick", platCard:Dropdown("Platform", {
+			items = { "pc", "mobile", "console" }, default = md.p.v,
+			callback = function(_, name) md.p.v = name sync() end,
+		}))
+
+		local avaCard = tabMisc:Card("Avatar", "Veste no seu personagem os acessorios/corpo de outro jogador", { side = "left" })
+		track("avatar", avaCard:Checkbox("Avatar Stealer", {
+			default = false,
+			callback = function(v) md.a.on = v sync() end,
+		}))
+		track("avatarName", avaCard:Input("Username", {
+			default = "", placeholder = "username roblox",
+			callback = function(v)
+				md.a.n = string.match(tostring(v or ""), "^%s*(.-)%s*$") or ""
+				sync()
+			end,
+		}))
+
+		local panicCard = tabMisc:Card("Panic", "Desliga todas as funcoes (o menu continua aberto) ou fecha o menu e descarrega tudo", { side = "right" })
+		panicCard:Button("Desligar tudo (TCS)", function() allOff() end)
+		panicCard:Button("Fechar e descarregar", function() stopTCS() end)
+
+		allOff = function()
+			for _, k in ipairs({ "r", "b", "g", "l", "p", "s", "f", "a", "v", "t", "d", "sp", "sk" }) do
+				local m = md[k]
+				if m then m.on = false end
+			end
+			md.r.inf = false
+			md.g.dive, md.g.catch, md.g.legitdive = false, false, false
+			hcfg.HamboloEnabled, hcfg.AutoJump, hcfg.AutoDomain = false, false, false
+			hU = 0
+			xcfg.aim, xcfg.arrows, xcfg.perfectangler = false, false, false
+			xync()
+			esp.on, trl.on = false, false
+			visSync()
+			sync()
+			for _, c in pairs(refs) do
+				if c.kind == "checkbox" then c:Set(false, true) end
+			end
+		end
+
+		stopTCS = function()
+			allOff()
+			shd.stop()
+			spass.reset()
+			gk.stop()
+			if jC then pcall(function() jC:Disconnect() end) jC = nil end
+			for _, c in cons do pcall(function() c:Disconnect() end) end
+			for _, c in arm do pcall(function() c:Disconnect() end) end
+			table.clear(cons)
+			table.clear(arm)
+			for b, h in pairs(esp.items) do pcall(function() h:Destroy() end) esp.items[b] = nil end
+			if esp.folder then pcall(function() esp.folder:Destroy() end) esp.folder = nil end
+			for b in pairs(trl.items) do trailRemove(b) end
+			if trl.folder then pcall(function() trl.folder:Destroy() end) trl.folder = nil end
+			if visCon then visCon:Disconnect() visCon = nil end
+			pcall(function() win:Unload() end)
+			pcall(function()
+				if _G.TCS then _G.TCS.active = false end
+				local env = getgenv and getgenv() or _G
+				if env.TCS then env.TCS.active = false end
+			end)
+		end
+
+		-- empurra o estado atual dos controles para o motor (usado ao carregar config)
+		local function pushAll()
+			md.r.inf = refs.reachInf:Get()
+			if md.r.inf and refs.reach:Get() then refs.reach:Set(false, true) end
+			md.r.on = refs.reach:Get() and not md.r.inf
+			md.r.sz = refs.reachSz:Get()
+			md.r.vis = refs.reachVis:Get()
+			do local c, a = refs.reachCol:Get() md.r.c, md.r.a = c, 1 - a end
+			md.b.on = refs.ballReach:Get() and not md.r.on and not md.r.inf
+			if refs.ballReach:Get() and not md.b.on then refs.ballReach:Set(false, true) end
+			md.b.sz = refs.ballReachSz:Get()
+			md.b.vis = refs.ballReachVis:Get()
+			do local c, a = refs.ballReachCol:Get() md.b.c, md.b.a = c, 1 - a end
+			md.s.on, md.s.r = refs.shield:Get(), refs.shieldRange:Get()
+			md.v.on, md.v.c = refs.predict:Get(), refs.predictCol:Get()
+			esp.on = refs.esp:Get()
+			do local c, a = refs.espFill:Get() esp.fill, esp.fa = c, a end
+			do local c, a = refs.espOutline:Get() esp.outline, esp.oa = c, a end
+			trl.on, trl.color, trl.life = refs.trail:Get(), refs.trailCol:Get(), refs.trailLife:Get()
+			visSync()
+			md.t.on, md.t.ms, md.t.reach, md.t.rs = refs.tackle:Get(), refs.tackleMs:Get(), refs.tackleReach:Get(), refs.tackleRs:Get()
+			md.d.on, md.d.dist, md.d.cd, md.d.reach, md.d.rs = refs.domain:Get(), refs.domainDist:Get(), refs.domainCd:Get(), refs.domainReach:Get(), refs.domainRs:Get()
+			do local _, mv = refs.domainMove:Get() if mv then md.d.mv = mv end end
+			md.l.on = refs.leg:Get()
+			md.sk.on, md.sk.delay = refs.skill:Get(), refs.skillDelay:Get()
+			do local _, mode = refs.skillMode:Get() if mode then md.sk.mode = mode end end
+			for i = 1, 10 do
+				local v = refs["skillKey" .. i]:Get()
+				md.sk["k" .. i] = v ~= "" and v or "none"
+			end
+			md.f.on, md.f.legit, md.f.joy = refs.follow:Get(), refs.followCtl:Get(), refs.followJoy:Get()
+			hcfg.HamboloEnabled, hcfg.AlturaHambolo, hcfg.AutoJump, hcfg.AutoDomain = refs.hambolo:Get(), refs.hamboloH:Get(), refs.hamboloJump:Get(), refs.hamboloDom:Get()
+			if not hcfg.HamboloEnabled then hU = 0 end
+			md.g.catch, md.g.cr, md.g.dive, md.g.legitdive = refs.gkCatch:Get(), refs.gkRange:Get(), refs.gkDive:Get(), refs.gkLegit:Get()
+			xcfg.aim = refs.aim:Get()
+			md.sp.on = refs.spass:Get()
+			do local _, am = refs.aimMode:Get() if am then xcfg.aimmode = am end end
+			xcfg.aimpower = refs.aimPower:Get()
+			xcfg.arrows, xcfg.perfectangler = refs.aimArrows:Get(), refs.aimAngler:Get()
+			md.p.on = refs.platform:Get()
+			do local _, pv = refs.platformPick:Get() if pv then md.p.v = pv end end
+			md.a.on, md.a.n = refs.avatar:Get(), refs.avatarName:Get()
+			sync()
+			xync()
+			if xcfg.aim then aim.save(true) end
+		end
+
+		local applyCfg = win.ApplyConfig
+		function win:ApplyConfig(data)
+			applyCfg(self, data)
+			pushAll()
+		end
+
+		if win.ConfigsTab then win:ConfigsTab() end
+
+		tcsMod = {
+			active = true,
+			window = win,
+			config = md,
+			aim = xcfg,
+			hambolo = hcfg,
+			sync = sync,
+			aimSync = xync,
+			stop = stopTCS,
+		}
+		pcall(function()
+			_G.TCS = tcsMod
+			local env = getgenv and getgenv() or _G
+			env.TCS = tcsMod
+		end)
+	end
+
+	return tcsMod
 end)()
-ReachGroup = Tabs.Reach:AddLeftGroupbox("Bigfoot")
-ReachGroup:AddToggle("ReachMasterToggle", { Text = "Master Toggle", Default = true, Callback = function(p10_v1)
-        reachConfig.MasterToggle = p10_v1
-        do return end
-    end }):AddKeyPicker("ReachMasterKeybind", { Default = "None", Text = "Reach Toggle", SyncToggleState = true, Mode = "Toggle" })
-ReachGroup:AddToggle("ReachInfiniteToggle", { Text = "Infinite Reach", Default = false, Callback = function(p45_v1)
-        reachConfig.Infinite = p45_v1
-        do return end
-    end })
-ReachGroup:AddToggle("ReachCompReachToggle", { Text = "Comp Reach", Default = false, Callback = function(p52_v1)
-        reachConfig.CompReach = p52_v1
-        do return end
-    end })
-ReachGroup:AddSlider("ReachSize", { Text = "Size", Default = 6, Min = 0, Max = 200, Rounding = 1, Callback = function(p48_v1)
-        reachConfig.Size = p48_v1
-        do return end
-    end })
-ReachGroup:AddToggle("ReachCustomSize", { Text = "Tamanho personalizado", Default = false, Tooltip = "Usa Largura / Altura / Comprimento no lugar do Size (não vale com Infinite ou Comp Reach)", Callback = function(p_on)
-        reachConfig.CustomSize = p_on
-    end })
-ReachGroup:AddSlider("ReachWidth", { Text = "Largura (X)", Default = 6, Min = 0.5, Max = 200, Rounding = 1, Callback = function(p_v)
-        reachConfig.SizeX = p_v
-    end })
-ReachGroup:AddSlider("ReachHeight", { Text = "Altura (Y)", Default = 7, Min = 0.5, Max = 200, Rounding = 1, Callback = function(p_v)
-        reachConfig.SizeY = p_v
-    end })
-ReachGroup:AddSlider("ReachLength", { Text = "Comprimento (Z)", Default = 6, Min = 0.5, Max = 200, Rounding = 1, Callback = function(p_v)
-        reachConfig.SizeZ = p_v
-    end })
-ReachGroup:AddSlider("ReachOffsetX", { Text = "Offset X", Default = 0, Min = -10, Max = 10, Rounding = 1, Callback = function(p9_v1)
-        reachConfig.OffsetX = p9_v1
-        do return end
-    end })
-ReachGroup:AddSlider("ReachOffsetY", { Text = "Offset Y", Default = 0, Min = -10, Max = 10, Rounding = 1, Callback = function(p37_v1)
-        reachConfig.OffsetY = p37_v1
-        do return end
-    end })
-ReachGroup:AddSlider("ReachOffsetZ", { Text = "Offset Z", Default = 0, Min = -10, Max = 10, Rounding = 1, Callback = function(p36_v1)
-        reachConfig.OffsetZ = p36_v1
-        do return end
-    end })
-VisualizerGroup = Tabs.Reach:AddLeftGroupbox("Visualizer")
-VisualizerGroup:AddToggle("VisualizerToggle", { Text = "Enabled", Default = false, Callback = function(p25_v1)
-        visConfig.Enabled = p25_v1
-        do return end
-    end }):AddColorPicker("VisualizerColor", { Default = ColMidGray, Title = "Visualizer Color", Transparency = 0.6, Callback = function(p23_v1)
-        visConfig.Color = p23_v1
-        do return end
-    end })
-VisualizerGroup:AddSlider("VisualizerTransparency", { Text = "Transparency", Default = 0.6, Min = 0, Max = 1, Rounding = 2, Callback = function(p61_v1)
-        visConfig.Transparency = p61_v1
-        do return end
-    end })
-VisualizerGroup:AddDropdown("VisualizerStyle", { Values = { "Contorno + Vidro", "Vidro (ForceField)", "Contorno" }, Default = "Contorno + Vidro", Text = "Estilo", Callback = function(p_name)
-        visConfig.Style = p_name
-    end })
-VisualizerGroup:AddToggle("VisualizerPulse", { Text = "Pulso suave", Default = true, Tooltip = "A transparência respira devagar, fica mais fácil de enxergar", Callback = function(p_on)
-        visConfig.Pulse = p_on
-    end })
-local BallReachGroup = Tabs.ReachBall:AddLeftGroupbox("Reach Ball")
-BallReachGroup:AddToggle("BallReachToggle", { Text = "Master Toggle", Default = false, Tooltip = "Hitbox em cima da bola mais próxima (independente do Reach do corpo)", Callback = function(p_on)
-        ballReachConfig.MasterToggle = p_on
-    end }):AddKeyPicker("BallReachKeybind", { Default = "None", Text = "Reach Ball Toggle", SyncToggleState = true, Mode = "Hold" })
-BallReachGroup:AddSlider("BallReachMaxDist", { Text = "Distância máx. da bola", Default = 0, Min = 0, Max = 300, Rounding = 0, Tooltip = "Só ativa se a bola estiver até essa distância de você (0 = sem limite)", Callback = function(p_v)
-        ballReachConfig.MaxDist = p_v
-    end })
-BallReachGroup:AddSlider("BallReachSize", { Text = "Size", Default = 6, Min = 0, Max = 200, Rounding = 1, Callback = function(p_v)
-        ballReachConfig.Size = p_v
-    end })
-BallReachGroup:AddToggle("BallReachCustomSize", { Text = "Tamanho personalizado", Default = false, Tooltip = "Usa Largura / Altura / Comprimento no lugar do Size", Callback = function(p_on)
-        ballReachConfig.CustomSize = p_on
-    end })
-BallReachGroup:AddSlider("BallReachWidth", { Text = "Largura (X)", Default = 6, Min = 0.5, Max = 200, Rounding = 1, Callback = function(p_v)
-        ballReachConfig.SizeX = p_v
-    end })
-BallReachGroup:AddSlider("BallReachHeight", { Text = "Altura (Y)", Default = 7, Min = 0.5, Max = 200, Rounding = 1, Callback = function(p_v)
-        ballReachConfig.SizeY = p_v
-    end })
-BallReachGroup:AddSlider("BallReachLength", { Text = "Comprimento (Z)", Default = 6, Min = 0.5, Max = 200, Rounding = 1, Callback = function(p_v)
-        ballReachConfig.SizeZ = p_v
-    end })
-BallReachGroup:AddSlider("BallReachOffsetX", { Text = "Offset X", Default = 0, Min = -10, Max = 10, Rounding = 1, Callback = function(p_v)
-        ballReachConfig.OffsetX = p_v
-    end })
-BallReachGroup:AddSlider("BallReachOffsetY", { Text = "Offset Y", Default = 0, Min = -10, Max = 10, Rounding = 1, Callback = function(p_v)
-        ballReachConfig.OffsetY = p_v
-    end })
-BallReachGroup:AddSlider("BallReachOffsetZ", { Text = "Offset Z", Default = 0, Min = -10, Max = 10, Rounding = 1, Callback = function(p_v)
-        ballReachConfig.OffsetZ = p_v
-    end })
-local BallVisGroup = Tabs.ReachBall:AddRightGroupbox("Visualizer")
-BallVisGroup:AddToggle("BallVisualizerToggle", { Text = "Enabled", Default = false, Callback = function(p_on)
-        ballVisConfig.Enabled = p_on
-    end }):AddColorPicker("BallVisualizerColor", { Default = ColMidGray, Title = "Visualizer Color", Transparency = 0.6, Callback = function(p_c)
-        ballVisConfig.Color = p_c
-    end })
-BallVisGroup:AddSlider("BallVisualizerTransparency", { Text = "Transparency", Default = 0.6, Min = 0, Max = 1, Rounding = 2, Callback = function(p_v)
-        ballVisConfig.Transparency = p_v
-    end })
-BallVisGroup:AddDropdown("BallVisualizerStyle", { Values = { "Contorno + Vidro", "Vidro (ForceField)", "Contorno" }, Default = "Contorno + Vidro", Text = "Estilo", Callback = function(p_name)
-        ballVisConfig.Style = p_name
-    end })
-BallVisGroup:AddToggle("BallVisualizerPulse", { Text = "Pulso suave", Default = true, Callback = function(p_on)
-        ballVisConfig.Pulse = p_on
-    end })
-BallESPGroup = Tabs.Ball:AddLeftGroupbox("Ball ESP")
-BallTrailGroup = Tabs.Ball
-BallTrailGroup = BallTrailGroup:AddRightGroupbox("Ball Trail")
-ballEspHighlights = {}
-ballEspEnabled = false
-ballEspFillColor = ColPureWhite
-ballEspOutlineColor = ColMidGray
-removeBallEsp = function(p33_v1)
-        local p33_v2
-        if ballEspHighlights[p33_v1] then
-            do return end
-        end
-        p33_v2 = Instance.new("Highlight")
-        p33_v2.Adornee = p33_v1
-        p33_v2.FillColor = ballEspFillColor
-        p33_v2.FillTransparency = 0.5
-        p33_v2.OutlineColor = ballEspOutlineColor
-        p33_v2.OutlineTransparency = 0
-        p33_v2.Parent = p33_v1
-        ballEspHighlights[p33_v1] = p33_v2
-        do return end
-    end
-updateBallEsp = function()
-        local p67_v1, p67_v2, p67_v3, p67_v7
-        if not ballEspEnabled then
-            do return end
-        end
-        p67_v1 = {}
-        for p67_v5, p67_v6 in ipairs(getBalls()) do
-            p67_v1[p67_v6] = true
-            removeBallEsp(p67_v6)
-        end
-        for p67_v5, p67_v6 in pairs(ballEspHighlights) do
-            p67_v7 = (not p67_v1[p67_v5]) or (not p67_v5.Parent)
-            if p67_v7 then
-                if p67_v6 then
-                    p67_v6:Destroy()
-                end
-                ballEspHighlights[p67_v5] = nil
-            end
-        end
-        do return end
-    end
-BallESPToggle = BallESPGroup:AddToggle("BallESP", { Text = "Ball ESP", Default = false, Callback = function(p12_v1)
-        local p12_v2, p12_v3
-        ballEspEnabled = p12_v1
-        if p12_v1 then
-            updateBallEsp()
-        else
-            for p12_v5, p12_v6 in pairs(ballEspHighlights) do
-                p12_v6:Destroy()
-            end
-            ballEspHighlights = {}
-        end
-        do return end
-    end })
-BallESPToggle:AddColorPicker("ESPFillColor", { Default = ColPureWhite, Title = "Fill Color", Transparency = 0.5, Callback = function(p30_v1)
-        local p30_v2, p30_v3
-        ballEspFillColor = p30_v1
-        for p30_v5, p30_v6 in pairs(ballEspHighlights) do
-            p30_v6.FillColor = p30_v1
-        end
-        do return end
-    end })
-BallESPToggle:AddColorPicker("ESPOutlineColor", { Default = ColMidGray, Title = "Outline Color", Transparency = 0, Callback = function(p58_v1)
-        local p58_v2, p58_v3
-        ballEspOutlineColor = p58_v1
-        for p58_v5, p58_v6 in pairs(ballEspHighlights) do
-            p58_v6.OutlineColor = p58_v1
-        end
-        do return end
-    end })
-BallTrailGroup:AddToggle("BallTrailToggle", { Text = "Ball Trail", Default = false, Callback = function(p15_v1)
-        ballTrailEnabled = p15_v1
-        updateBallTrails()
-        do return end
-    end }):AddColorPicker("BallTrailColor", { Default = ColPureWhite, Title = "Trail Color", Transparency = 0, Callback = function(p47_v1)
-        local p47_v2, p47_v3, p47_v6
-        ballTrailColor = p47_v1
-        for p47_v5, p47_v6 in pairs(ballTrails) do
-            pcall(function()
-            p47_v6.trail.Color = ColorSequence.new(p47_v1)
-            do return end
-        end)
-        end
-        do return end
-    end })
-task.spawn(function()
-        while alive do
-            if not (task.wait(0.5)) then
-                do return end
-            end
-            if ballEspEnabled then
-                updateBallEsp()
-            end
-            if not ballTrailEnabled then
-                continue
-            end
-            updateBallTrails()
-        end
-    end)
--- [Ball Predict] porta do Vea Hub (track/lsq/flight/sim + renderer neon) adaptada as bolas do Wyse
--- fisica: 60 Hz (tracker amostrado todo frame), gravidade efetiva (BodyForce), drag, hold de 0.31 s
--- (BodyVelocity/impulso), curva lateral medida + estimativa por sidespin limitada, atrito e quique 0.61
-ballPredictConfig = { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1 }
-do
-    local PRED_UP, PRED_FLAT = Vector3.yAxis, Vector3.new(1, 0, 1)
-    local PRED_DT, PRED_DRAG = 1 / 60, math.exp(-0.115 / 60)
-    local PRED_MAX_STEPS = 240 -- 4 s a 60 Hz (teto do slider)
-    local PRED_MIN_SPEED = 1.5 -- u/s: abaixo disso a bola esta parada
-    local PRED_GAP = 0.1 -- intervalo maximo entre retracos
-    local PRED_BUMP = 5 -- u/s fora do previsto (descontada a gravidade) que forca retrace
-    local PRED_ERR = 2 -- studs de erro entre a bola real e o ponto previsto que forca retrace
-    local PRED_HOLD = 0.31 -- janela do hold pos-chute (BodyVelocity/impulso de lift)
-    local PRED_SPIN_MIN = 20 -- rad/s de sidespin minimo para prever curva pelo giro
-    local PRED_LAT_MAX = 60 -- teto (u/s2) da curva medida
-    local PRED_SPIN_LAT = 8 -- teto (u/s2) da curva prevista pelo sidespin (nao deixa a curva "voltar")
-    local predPx = table.create(PRED_MAX_STEPS + 4, 0)
-    local predPy = table.create(PRED_MAX_STEPS + 4, 0)
-    local predPz = table.create(PRED_MAX_STEPS + 4, 0)
-    local predSimN, predLandI, predLandX, predLandZ = 0, 0, 0, 0
-    local predFl = { hold = 0, ay = 0, cap = 0, lat = 0, fade = 0, unsure = false, guess = false, bv = nil }
-    local predTrk = setmetatable({}, { __mode = "k" })
-    local predBorn = setmetatable({}, { __mode = "k" })
-    local predSeen = setmetatable({}, { __mode = "k" }) -- por bola: ultima posicao + velocidade visivel
-    local predSpinSign = 1 -- +1 = convencao do Vea (sidespin>0 curva p/ direita); aprendido da curva medida
-    local predErrAt = 0
 
-    local function predWarn(err)
-        local now = os.clock()
-        if now - predErrAt > 1 then
-            predErrAt = now
-            warn("[Wyse] Ball Predict: " .. tostring(err))
-        end
-    end
-
-    -- gravidade efetiva: BodyForce (menos "Curve") altera a aceleracao da bola
-    local function predGrav(b)
-        for _, c in ipairs(b:GetChildren()) do
-            if c:IsA("BodyForce") and c.Name ~= "Curve" then
-                return workspace.Gravity - c.Force.Y / b:GetMass()
-            end
-        end
-        return workspace.Gravity
-    end
-
-    -- regressao por minimos quadrados das amostras recentes de velocidade
-    local function predLsq(s, now, span, from, least)
-        local n, sumt, sumv = 0, 0, Vector3.zero
-        for j = 1, s.n do
-            local i = (s.i - j) % 12 + 1
-            local t = s.t[i]
-            if t < from or now - t > span then break end
-            n += 1
-            sumt += t
-            sumv += s.v[i]
-        end
-        if n < least then return nil end
-        local mt, mv = sumt / n, sumv / n
-        local num, den = Vector3.zero, 0
-        for j = 1, n do
-            local i = (s.i - j) % 12 + 1
-            local d = s.t[i] - mt
-            num += (s.v[i] - mv) * d
-            den += d * d
-        end
-        if den < 1e-4 then return nil end
-        return num / den
-    end
-
-    -- ring buffer de 12 amostras (chamado TODO frame) + deteccao de chute/quique/mudanca brusca
-    local function predTrack(b, now, v)
-        local s = predTrk[b]
-        if not s then
-            s = {
-                t = table.create(12, 0), v = table.create(12, Vector3.zero), n = 0, i = 0,
-                lt = 0, lv = v, acc = nil, lift = nil, seg = now,
-                kick = v.Magnitude > 15 and now - PRED_DT or -9, spin = 0,
-                g = predGrav(b), gat = now,
-            }
-            predTrk[b] = s
-        end
-        local dt = now - s.lt
-        if s.lt == 0 then
-            -- primeira amostra
-            s.seg, s.n, s.acc, s.lift = now, 0, nil, nil
-        elseif dt > 0.12 then
-            -- buraco grande (troca de bola/pausa): recomeca a janela
-            s.kick, s.spin = v.Magnitude > 15 and (now - PRED_DT) or -9, 0
-            s.seg, s.n, s.acc, s.lift = now, 0, nil, nil
-        elseif dt >= 0.004 then
-            local guess = s.acc and (s.lv + s.acc * dt) or s.lv
-            if (v - guess).Magnitude > 12 + 60 * dt then
-                local pv = s.lv
-                -- quique no chao nao conta como chute: preserva a janela de hold
-                local bounce = pv.Y < -4 and v.Y > 0 and (v * PRED_FLAT).Magnitude <= (pv * PRED_FLAT).Magnitude + 2
-                if not bounce then
-                    s.kick, s.spin = v.Magnitude > 15 and now or -9, 0
-                end
-                s.seg, s.n, s.acc, s.lift = now, 0, nil, nil
-            elseif s.seg < s.kick + PRED_HOLD and now - s.kick >= PRED_HOLD then
-                s.seg = s.kick + PRED_HOLD
-            end
-        else
-            return s
-        end
-        s.i = s.i % 12 + 1
-        s.t[s.i], s.v[s.i] = now, v
-        s.n = math.min(s.n + 1, 12)
-        s.lt, s.lv, s.vel = now, v, v
-        if now - s.kick < 0.45 then
-            local w = b.AssemblyAngularVelocity.Y
-            if math.abs(w) > math.abs(s.spin) then s.spin = w end
-        end
-        if now - s.gat > 0.5 then s.g, s.gat = predGrav(b), now end
-        s.acc = predLsq(s, now, 0.15, s.seg, 3)
-        s.lift = predLsq(s, now, 0.07, math.max(s.seg, s.kick + 0.008), 2)
-        return s
-    end
-
-    -- fase de "hold" pos-chute: BodyVelocity ativo ou impulso de levantamento nos primeiros 0.31 s
-    local function predFlight(b, s, now, v)
-        local sp, age = (v * PRED_FLAT).Magnitude, now - s.kick
-        predFl.hold, predFl.ay, predFl.cap, predFl.lat, predFl.fade, predFl.unsure, predFl.guess, predFl.bv = 0, 0, v.Y, 0, 0, false, false, nil
-        local bv = b:FindFirstChildOfClass("BodyVelocity")
-        if bv then
-            local maxf, hv = bv.MaxForce, bv.Velocity
-            local hvMag, vMag = hv.Magnitude, v.Magnitude
-            -- so confia no BodyVelocity se ele empurra a bola no mesmo sentido em que ela realmente anda
-            -- (BodyVelocity velho/desligado apontando para tras fazia o tracado prever "pra tras")
-            local aligned = hvMag < 0.25 or vMag < 1 or hv:Dot(v) > 0
-            if maxf.Magnitude > 1e-3 and aligned and not (hvMag < 0.25 and vMag > 3) then
-                predBorn[bv] = predBorn[bv] or now
-                local hold = math.max(PRED_HOLD - (now - predBorn[bv]), 0)
-                if hold > 0 then predFl.hold, predFl.bv = hold, bv end
-            end
-        elseif age >= 0 and age < PRED_HOLD then
-            local a = s.lift
-            if a then
-                if a.Y >= -40 then
-                    -- impulso de lift (acima da gravidade normal): segura a horizontal e aplica ay
-                    predFl.hold = PRED_HOLD - age
-                    predFl.ay, predFl.cap = a.Y, a.Y > 1 and math.max(v.Y, sp * 0.38) or v.Y
-                end
-            else
-                -- ainda sem amostra de lift: nao segura a bola (fisica normal com gravidade desde ja)
-                predFl.unsure = true
-            end
-        end
-        if sp < 5 then return end
-        local side = v:Cross(PRED_UP)
-        local sideMag = side.Magnitude
-        local a = s.acc
-        local aLat = (a and sideMag > 1e-3) and a:Dot(side / sideMag) or 0
-        if predFl.hold <= 0 and a and sideMag > 1e-3 and now - s.seg > 0.05 then
-            local lat = math.clamp(aLat, -PRED_LAT_MAX, PRED_LAT_MAX)
-            if math.abs(lat) > 4 then predFl.lat, predFl.fade = lat, 40 end
-            -- aprende o sinal do sidespin do jogo comparando com a curva medida logo apos o chute
-            if age >= 0 and age < 1.5 and math.abs(s.spin) >= PRED_SPIN_MIN and math.abs(aLat) > 6 then
-                local bySpin = s.spin > 0 and 1 or -1
-                local byCurve = aLat > 0 and 1 or -1
-                predSpinSign = bySpin == byCurve and 1 or -1
-            end
-        elseif math.abs(s.spin) > PRED_SPIN_MIN and age < 1.5 then
-            -- durante o hold: estimativa pelo sidespin, com teto e fade curto para nunca "dar a volta"
-            local f, m = s.spin > 0 and 2.5 or -3, math.max(b:GetMass(), 0.05)
-            local raw = predSpinSign * f * math.max(sp / 0.94 - 35 * math.max(age, PRED_HOLD), 0) / m
-            local guess = math.clamp(raw, -PRED_SPIN_LAT, PRED_SPIN_LAT)
-            predFl.lat = guess
-            predFl.fade = math.abs(guess) / 0.45
-            predFl.guess = true
-        end
-    end
-
-    -- simulacao a 60 Hz: hold, gravidade/drag, curva lateral, atrito no chao e quique
-    local function predSim(b, s, now, floor, maxn)
-        local pos, vel = b.Position, s.vel or b.AssemblyLinearVelocity
-        predFlight(b, s, now, vel)
-        local dt, gv = PRED_DT, Vector3.new(0, s.g, 0)
-        local hold, lat, fade, bv = predFl.hold, predFl.lat, predFl.fade, predFl.bv
-        local capy = predFl.cap
-        local cap, hv
-        if bv then
-            local f, mass = bv.MaxForce, b:GetMass()
-            cap, hv = Vector3.new(math.abs(f.X), math.abs(f.Y), math.abs(f.Z)) / mass, bv.Velocity
-        end
-        local t = 0
-        predSimN, predLandI = 0, 0
-        for i = 1, maxn do
-            t += dt
-            local nv
-            if t <= hold then
-                if hv then
-                    local need = (hv - vel) / dt + gv
-                    nv = vel + (Vector3.new(
-                        math.clamp(need.X, -cap.X, cap.X),
-                        math.clamp(need.Y, -cap.Y, cap.Y),
-                        math.clamp(need.Z, -cap.Z, cap.Z)
-                    ) - gv) * dt
-                else
-                    local vy = vel.Y
-                    if predFl.ay > 0 and vy < capy then
-                        vy = math.min(vy + predFl.ay * dt, capy)
-                    elseif predFl.ay < 0 then
-                        vy += predFl.ay * dt
-                    end
-                    nv = Vector3.new(vel.X, vy, vel.Z)
-                end
-            else
-                local acc = -gv
-                if lat ~= 0 then
-                    local side = vel:Cross(PRED_UP)
-                    if side.Magnitude > 1e-3 then acc += side.Unit * lat end
-                    local drop = fade * dt
-                    lat = math.abs(lat) <= drop and 0 or lat - drop * math.sign(lat)
-                end
-                nv = vel + acc * dt
-                if pos.Y <= floor + 0.05 then
-                    local h = math.sqrt(nv.X * nv.X + nv.Z * nv.Z)
-                    if h > 1e-3 then
-                        local f = math.max(h - (h > 24 and 31 or math.min(0.8 * h, 12)) * dt, 0) / h
-                        nv = Vector3.new(nv.X * f, nv.Y, nv.Z * f)
-                    end
-                else
-                    nv = Vector3.new(nv.X * PRED_DRAG, nv.Y, nv.Z * PRED_DRAG)
-                end
-            end
-            pos += (vel + nv) * (dt / 2)
-            vel = nv
-            if pos.Y < floor and vel.Y < 0 then
-                local vy, f = -vel.Y * 0.61, math.max(1 + 0.009 * vel.Y, 0)
-                pos = Vector3.new(pos.X, floor, pos.Z)
-                vel = vy < 2 and Vector3.new(vel.X, 0, vel.Z) or Vector3.new(vel.X * f, vy, vel.Z * f)
-                -- primeiro toque no chao: o tracado termina exatamente aqui (independe da paridade do passo)
-                if predLandI == 0 then predLandI, predLandX, predLandZ = i, pos.X, pos.Z end
-            end
-            predSimN = i
-            predPx[i], predPy[i], predPz[i] = pos.X, pos.Y, pos.Z
-        end
-    end
-
-    local predFx = {
-        folder = nil, conn = nil,
-        tris = {}, hex = {}, pts = {},
-        bulkp = {}, bulkc = {},
-        sig = { n = -1, size = nil, col = nil, dirty = false },
-        rim = {}, rp = RaycastParams.new(),
-        at = 0, last = 1, lv = Vector3.zero, radius = 1.25, ball = nil, bpos = nil,
-        shown = false, spot = nil,
-    }
-    predFx.rp.FilterType = Enum.RaycastFilterType.Exclude
-    predFx.rp.RespectCanCollide = true
-    for q = 1, 6 do predFx.rim[q] = Vector3.new(math.cos(q * math.pi / 3), 0, math.sin(q * math.pi / 3)) end
-
-    local function predEnsureFolder()
-        local fx = predFx
-        local cam = workspace.CurrentCamera
-        if not cam then return false end
-        if fx.folder and fx.folder.Parent == cam then return true end
-        -- camera trocada ou pasta destruida: recria e forca o redesenho das pecas
-        for _, p in ipairs(fx.tris) do pcall(function() p:Destroy() end) end
-        for _, p in ipairs(fx.hex) do pcall(function() p:Destroy() end) end
-        table.clear(fx.tris)
-        table.clear(fx.hex)
-        table.clear(fx.pts)
-        table.clear(fx.bulkp)
-        table.clear(fx.bulkc)
-        fx.sig.n, fx.sig.size, fx.sig.col, fx.sig.dirty = -1, nil, nil, false
-        fx.shown, fx.spot, fx.at, fx.last, fx.lv, fx.ball, fx.bpos = false, nil, 0, 1, Vector3.zero, nil, nil
-        if fx.folder then pcall(function() fx.folder:Destroy() end) end
-        local f = Instance.new("Folder")
-        f.Name = "Wyse_BallPredict"
-        f.Parent = cam
-        fx.folder = f
-        return true
-    end
-
-    local function predPiece(pool, i)
-        local fx = predFx
-        local p = pool[i]
-        if p and p.Parent then return p end
-        p = Instance.new("Part")
-        p.Name, p.Material, p.Transparency = "Wyse_Predict", Enum.Material.Neon, 1
-        p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
-        p.Parent = fx.folder
-        pool[i], fx.sig.dirty = p, true
-        return p
-    end
-
-    local function predPut(p, a, b)
-        local fx = predFx
-        fx.bulkp[#fx.bulkp + 1], fx.bulkc[#fx.bulkc + 1] = p, CFrame.lookAt((a + b) / 2, b)
-    end
-
-    local function predHide()
-        local fx = predFx
-        if not fx.shown then return end
-        fx.shown, fx.spot, fx.sig.n = false, nil, -1
-        for _, p in ipairs(fx.tris) do p.Transparency = 1 end
-        for _, p in ipairs(fx.hex) do p.Transparency = 1 end
-    end
-
-    -- simula o caminho e converte em pontos (1 a cada 2 passos = 1/30 s), cortando em paredes/chao
-    local function predTrace(b, s, now, maxSteps)
-        local fx = predFx
-        local ws = workspace
-        local chr = LocalPlayer.Character
-        -- ignora no raycast: a pasta do desenho, a propria bola, todos os personagens e as outras bolas
-        local filter = { fx.folder, b }
-        local wc = ws:FindFirstChild("WorkspaceCharacters")
-        if wc then filter[#filter + 1] = wc end
-        if chr then filter[#filter + 1] = chr end
-        if Players and Players.GetPlayers then
-            local okp, plrs = pcall(function() return Players:GetPlayers() end)
-            if okp and plrs then
-                for _, plr in ipairs(plrs) do
-                    local c = plr.Character
-                    if c then filter[#filter + 1] = c end
-                end
-            end
-        end
-        for ball in pairs(predSeen) do
-            if ball ~= b and ball.Parent then filter[#filter + 1] = ball end
-        end
-        fx.rp.FilterDescendantsInstances = filter
-        local radius = math.clamp(b.Size.Y * 0.5, 0.25, 5)
-        local hit = ws:Raycast(b.Position, Vector3.new(0, -250, 0), fx.rp)
-        local floor = hit and (hit.Position.Y + radius) or -math.huge
-        predSim(b, s, now, floor, maxSteps)
-        local n = predSimN
-        local pts = fx.pts
-        local c = 1
-        pts[1] = b.Position
-        for i = 2, n, 2 do
-            if predLandI > 0 and i >= predLandI then
-                -- ponto exato do primeiro toque no chao (o passo do quique pode ser impar)
-                local land = Vector3.new(predLandX, floor, predLandZ)
-                local w = ws:Raycast(pts[c], land - pts[c], fx.rp)
-                c += 1
-                if w ~= nil and w.Normal.Y < 0.6 then
-                    pts[c] = w.Position
-                else
-                    pts[c] = land
-                end
-                break
-            end
-            local p = Vector3.new(predPx[i], predPy[i], predPz[i])
-            local w = ws:Raycast(pts[c], p - pts[c], fx.rp)
-            local wall = w ~= nil and w.Normal.Y < 0.6
-            -- obstaculo colado na origem (efeito/hitbox do jogo em volta da bola) e ignorado no 1o ponto
-            local near = wall and c == 1
-                and (w.Distance or (w.Position - pts[c]).Magnitude) < radius + 2
-            if wall and not near then
-                c += 1
-                pts[c] = w.Position
-                break
-            end
-            c += 1
-            pts[c] = p
-            if predLandI == 0 and predPy[i] <= floor + 0.05 and predPy[i - 1] > floor + 0.05 then break end
-        end
-        for i = c + 1, #pts do pts[i] = nil end
-        return c, radius
-    end
-
-    -- cada "chevron" e um triangulo neon de 3 partes finas; mira sempre na camera
-    local function predTri(n, p, dir, side, r, sz, col, tr, set)
-        local fx = predFx
-        local a, b, c = p + dir * r, p + (side * 0.866 - dir * 0.5) * r, p - (side * 0.866 + dir * 0.5) * r
-        local e1, e2, e3 = predPiece(fx.tris, n * 3 - 2), predPiece(fx.tris, n * 3 - 1), predPiece(fx.tris, n * 3)
-        if set then
-            e1.Size, e2.Size, e3.Size = sz, sz, sz
-            e1.Color, e2.Color, e3.Color = col, col, col
-            e1.Transparency, e2.Transparency, e3.Transparency = tr, tr, tr
-        end
-        predPut(e1, a, b)
-        predPut(e2, b, c)
-        predPut(e3, c, a)
-    end
-
-    local function predGround(spin, r, col, set)
-        local fx = predFx
-        local sz = Vector3.new(0.12, 0.06, r)
-        for q = 1, 6 do
-            local p = predPiece(fx.hex, q)
-            p.Size = sz
-            if set then p.Color, p.Transparency = col, 0.1 end
-            predPut(p, spin * (fx.rim[q] * r), spin * (fx.rim[q % 6 + 1] * r))
-        end
-    end
-
-    local function predDraw(first, land, radius)
-        local fx = predFx
-        local pts = fx.pts
-        fx.shown = true
-        local eye, col = workspace.CurrentCamera.CFrame.Position, ballPredictConfig.Color
-        local size = ballPredictConfig.Size
-        local total = 0
-        for i = first + 1, land do total += (pts[i] - pts[i - 1]).Magnitude end
-        local gap = math.max(2.6, total / 24)
-        local tsize = math.floor(math.min(gap / 2.6, 2.5) * 20 + 0.5) / 20 * size
-        local w = 0.13 * math.min(tsize, 1.8)
-        local sig = fx.sig
-        local fresh = sig.dirty or sig.n < 0 or sig.size ~= tsize or sig.col ~= col
-        table.clear(fx.bulkp)
-        table.clear(fx.bulkc)
-        -- chevrons correm da bola para o ponto de queda (sentido da previsao)
-        local n, acc, want = 0, 0, (os.clock() * 7 * tsize) % gap
-        for i = first + 1, land do
-            local seg = pts[i] - pts[i - 1]
-            local len = seg.Magnitude
-            while len > 0 and acc + len >= want and n < 24 do
-                n += 1
-                local p, dir = pts[i - 1] + seg * ((want - acc) / len), seg.Unit
-                local side, k = dir:Cross(eye - p), n / 24
-                local r = 0.43 * tsize * (1 - 0.45 * k)
-                side = side.Magnitude > 1e-3 and side.Unit or PRED_UP
-                predTri(n, p, dir, side, r, Vector3.new(w, w, r * 1.732), col, 0.05 + 0.65 * k, fresh or n > sig.n)
-                want += gap
-            end
-            acc += len
-        end
-        if fresh or n < sig.n then
-            for i = n * 3 + 1, #fx.tris do fx.tris[i].Transparency = 1 end
-        end
-        local g = pts[land] - Vector3.new(0, math.max(radius - 0.05, 0), 0)
-        fx.spot = fx.spot and fx.spot:Lerp(g, 0.35) or g
-        predGround(CFrame.new(fx.spot) * CFrame.Angles(0, os.clock() * 0.6, 0), (1.86 + math.sin(os.clock() * 5) * 0.14) * size, col, fresh)
-        workspace:BulkMoveTo(fx.bulkp, fx.bulkc, Enum.BulkMoveMode.FireCFrameChanged)
-        sig.size, sig.col, sig.n, sig.dirty = tsize, col, n, false
-    end
-
-    -- movimento real de cada bola: AssemblyLinearVelocity + fallback por deslocamento de posicao
-    -- (bola ancorada/movida por CFrame tem velocidade 0; o deslocamento ainda da a direcao real)
-    local function predScan(now)
-        local list = {}
-        local balls = getBalls()
-        if type(balls) ~= "table" then return list end
-        for _, b in ipairs(balls) do
-            if b.Parent then
-                local p = b.Position
-                local raw = b.AssemblyLinearVelocity
-                local rawMag = raw.Magnitude
-                local st = predSeen[b]
-                if not st then
-                    st = { p = p, t = now, mv = Vector3.zero, dv = nil, vel = raw, spd = rawMag, n = 1 }
-                    predSeen[b] = st
-                else
-                    local dt = now - st.t
-                    if dt >= 0.004 then
-                        local delta = p - st.p
-                        local dv = delta / dt
-                        if delta.Magnitude <= 80 * dt + 8 then
-                            -- deslocamento real (sem suavizar) + media suave para bolas sem velocidade reportada
-                            st.dv = dv
-                            st.mv = st.mv:Lerp(dv, 0.6)
-                            st.n += 1
-                        else
-                            -- teleporte/respawn: descarta o delta
-                            st.dv, st.mv = nil, Vector3.zero
-                        end
-                        st.p, st.t = p, now
-                    end
-                    local mv, dv = st.mv, st.dv
-                    if rawMag < 0.5 then
-                        -- AssemblyLinearVelocity zerada: bola ancorada/movida por CFrame -> usa o deslocamento
-                        st.vel = mv.Magnitude > 0.5 and mv or raw
-                    elseif dv and dv.Magnitude >= 1 and raw:Dot(dv) < 0 then
-                        -- velocidade reportada contra o movimento visivel da bola -> vale o deslocamento
-                        st.vel = dv
-                    else
-                        st.vel = raw
-                    end
-                    st.spd = st.vel.Magnitude
-                end
-                list[#list + 1] = b
-            end
-        end
-        return list
-    end
-
-    -- bola presa pelo jogador: nao prever (descendente do personagem, ou marcador handsOn com a bola na mao)
-    local function predHeld(b, chr)
-        if not chr then return false end
-        if b:IsDescendantOf(chr) then return true end
-        local ra = chr:FindFirstChild("Right Arm")
-        if ra and ra:FindFirstChild("handsOn") then
-            local rp = ra.Position
-            if rp and (b.Position - rp).Magnitude < 6.5 then return true end
-        end
-        return false
-    end
-
-    -- bola mais proxima do HRP (ou da camera, sem HRP) entre as que estao realmente em movimento
-    local function predPick(now)
-        local chr = LocalPlayer.Character
-        local hrp = chr and chr:FindFirstChild("HumanoidRootPart")
-        local cam = workspace.CurrentCamera
-        local pos = (hrp and hrp.Position) or (cam and cam.CFrame.Position)
-        if not pos then return nil end
-        local bestD, bestBall = math.huge, nil
-        for _, b in ipairs(predScan(now)) do
-            local st = predSeen[b]
-            if st and st.spd >= PRED_MIN_SPEED then
-                local d = (b.Position - pos).Magnitude
-                if d < bestD then bestD, bestBall = d, b end
-            end
-        end
-        return bestBall
-    end
-
-    local function predFrame()
-        local fx = predFx
-        local st = ballPredictConfig
-        if not st.Enabled or not alive then return end
-        if not predEnsureFolder() then return end
-        local now = os.clock()
-        local b = predPick(now)
-        if not b then return predHide() end
-        local seen = predSeen[b]
-        local chr = LocalPlayer.Character
-        if seen.spd < PRED_MIN_SPEED or predHeld(b, chr) then return predHide() end
-        -- espera 1 frame de movimento observado antes de comecar a prever (evita tracar com velocidade
-        -- velha/zerada no instante exato do chute)
-        if fx.ball ~= b and seen.n < 2 then return predHide() end
-        local v = seen.vel
-        -- confere a direcao com o deslocamento real desde o ultimo traco: se a velocidade reportada
-        -- aponta contra o movimento visivel da bola, usa o deslocamento (evita prever "pra tras")
-        local dtLast = now - fx.at
-        if fx.ball == b and fx.bpos and dtLast > 0.02 and dtLast < 0.5 then
-            local d = b.Position - fx.bpos
-            if d.Magnitude > 0.05 and v:Dot(d) < 0 then
-                local vd = d / dtLast
-                if vd.Magnitude >= 1.5 then v = vd end
-            end
-        end
-        local s = predTrack(b, now, v)
-        -- retraca quando: passou o intervalo, trocou de bola, a velocidade saiu do previsto
-        -- (descontada a gravidade) ou inverteu o sentido, ou a bola saiu de cima do ponto previsto
-        local expV = fx.lv + Vector3.new(0, -s.g * math.max(dtLast, 0), 0)
-        local need = now - fx.at >= PRED_GAP or fx.ball ~= b
-            or (v - expV).Magnitude > PRED_BUMP
-            or (fx.lv.Magnitude > 3 and v:Dot(fx.lv) < 0)
-        local first = 1
-        if not need and fx.last > 1 then
-            first = math.max(1, math.min(1 + math.floor((now - fx.at) * 30), fx.last - 1))
-            local p0 = fx.pts[first]
-            if not p0 or (p0 - b.Position).Magnitude > PRED_ERR then need = true end
-        end
-        if need then
-            local maxSteps = math.clamp(math.floor(st.Time * 60 + 0.5), 30, PRED_MAX_STEPS)
-            local steps, radius = predTrace(b, s, now, maxSteps)
-            fx.at, fx.lv, fx.last, fx.radius, fx.ball, fx.bpos = now, v, steps, radius, b, b.Position
-            first = 1
-        end
-        -- o inicio do tracado acompanha a bola ao vivo entre um traco e outro
-        fx.pts[first] = b.Position
-        predDraw(first, fx.last, fx.radius)
-    end
-
-    local function predStep()
-        local ok, err = pcall(predFrame)
-        if not ok then
-            predWarn(err)
-            pcall(predHide)
-        end
-    end
-
-    local function predClearFx()
-        local fx = predFx
-        for _, p in ipairs(fx.tris) do pcall(function() p:Destroy() end) end
-        for _, p in ipairs(fx.hex) do pcall(function() p:Destroy() end) end
-        table.clear(fx.tris)
-        table.clear(fx.hex)
-        table.clear(fx.pts)
-        table.clear(fx.bulkp)
-        table.clear(fx.bulkc)
-        fx.sig.n, fx.sig.size, fx.sig.col, fx.sig.dirty = -1, nil, nil, false
-        fx.shown, fx.spot, fx.at, fx.last, fx.lv, fx.radius, fx.ball, fx.bpos = false, nil, 0, 1, Vector3.zero, 1.25, nil, nil
-        table.clear(predTrk)
-        table.clear(predBorn)
-        table.clear(predSeen)
-        predSpinSign, predSimN = 1, 0
-    end
-
-    stopBallPredict = function()
-        local fx = predFx
-        if fx.conn then
-            fx.conn:Disconnect()
-            fx.conn = nil
-        end
-        if fx.folder then
-            pcall(function() fx.folder:Destroy() end)
-            fx.folder = nil
-        end
-        predClearFx()
-    end
-
-    syncBallPredict = function()
-        local fx = predFx
-        if ballPredictConfig.Enabled and alive then
-            if not fx.conn then
-                fx.conn = RunService.PreRender:Connect(predStep)
-            end
-        elseif not ballPredictConfig.Enabled and (fx.conn or fx.folder) then
-            stopBallPredict()
-        end
-    end
-end
-BallPredictGroup = Tabs.Ball:AddRightGroupbox("Ball Predict")
-BallPredictGroup:AddToggle("BallPredictToggle", { Text = "Ball Predict", Default = false, Callback = function(p_on)
-        ballPredictConfig.Enabled = p_on
-        syncBallPredict()
-        do return end
-    end }):AddColorPicker("BallPredictColor", { Default = ColPureWhite, Title = "Predict Color", Transparency = 0, Callback = function(p_col)
-        ballPredictConfig.Color = p_col
-        do return end
-    end })
-BallPredictGroup:AddSlider("BallPredictTime", { Text = "Predict Time", Default = 2.5, Min = 0.5, Max = 4, Rounding = 1, Callback = function(p_v)
-        ballPredictConfig.Time = p_v
-        do return end
-    end })
-BallPredictGroup:AddSlider("BallPredictSize", { Text = "Predict Size", Default = 1, Min = 0.5, Max = 2, Rounding = 1, Callback = function(p_v)
-        ballPredictConfig.Size = p_v
-        do return end
-    end })
--- [Curve Detector] le o spin real da bola (AssemblyAngularVelocity) e a aceleracao lateral medida
--- Giro: projeta o spin no eixo "direita" da direcao horizontal de viagem (right = h x up).
---   omega.right < 0 -> topspin (o topo da bola anda junto com o deslocamento; tende a cair)
---   omega.right > 0 -> backspin (topo anda contra o deslocamento; tende a flutuar)
--- Curva: medida pela aceleracao lateral (acc.right, >0 = direita) depois do hold pos-chute;
---   durante o hold (BodyVelocity ou 0.31 s apos chute) usa a estimativa do Vea pelo sidespin (omega.Y)
-BallCurveGroup = Tabs.Ball:AddRightGroupbox("Curve Detector")
-ballCurveConfig = { Enabled = false, Badge = true }
-local curveRowSpin, curveRowSide, curveRowCurve
-do
-    local UP, FLAT = Vector3.yAxis, Vector3.new(1, 0, 1)
-    local MIN_SPEED, MIN_HSPEED = 3, 2.5 -- velocidade total p/ escolher a bola / horizontal p/ classificar
-    local SPIN_MIN, SIDE_MIN, LAT_MIN = 4, 20, 4 -- rad/s (giro), rad/s (sidespin p/ previsao), u/s2 (curva medida)
-    local HOLD_TIME, SPIN_WINDOW = 0.31, 0.45
-    local SAMPLE_SPAN, SAMPLE_LEAST = 0.15, 3
-    local COL_TOP = Color3.fromRGB(255, 180, 90)
-    local COL_BACK = Color3.fromRGB(140, 230, 140)
-    local COL_SIDE = Color3.fromRGB(190, 170, 255)
-    local COL_RIGHT = Color3.fromRGB(110, 210, 255)
-    local COL_LEFT = Color3.fromRGB(255, 130, 190)
-    local COL_NEU = Color3.fromRGB(205, 205, 205)
-
-    local curveState = {
-        conn = nil, badge = nil, ball = nil, nearBall = nil, nearAt = 0,
-        t = table.create(12, 0), v = table.create(12, Vector3.zero), n = 0, i = 0,
-        lt = 0, lv = Vector3.zero, acc = nil, segStart = 0, kickAt = -9, spin = 0,
-        uiAt = 0, errAt = 0,
-        info = {
-            spinText = "Giro: --", spinCol = COL_NEU,
-            sideText = "Sidespin: --", sideCol = COL_NEU,
-            curveText = "Curva: --", curveCol = COL_NEU,
-            lines = { "", "", "" }, cols = { COL_NEU, COL_NEU, COL_NEU },
-        },
-    }
-    local curveBorn = setmetatable({}, { __mode = "k" })
-
-    -- regressao minima-quadratica das amostras recentes de velocidade (mesma do predLsq)
-    local function curveLsq(now, span, from, least)
-        local st = curveState
-        local n, sumt, sumv = 0, 0, Vector3.zero
-        for j = 1, st.n do
-            local i = (st.i - j) % 12 + 1
-            local t = st.t[i]
-            if t < from or now - t > span then break end
-            n += 1
-            sumt += t
-            sumv += st.v[i]
-        end
-        if n < least then return nil end
-        local mt, mv = sumt / n, sumv / n
-        local num, den = Vector3.zero, 0
-        for j = 1, n do
-            local i = (st.i - j) % 12 + 1
-            local d = st.t[i] - mt
-            num += (st.v[i] - mv) * d
-            den += d * d
-        end
-        if den < 1e-4 then return nil end
-        return num / den
-    end
-
-    -- bola mais proxima do HRP (prefere a mais proxima em movimento >= MIN_SPEED); cache de 0.1 s
-    local function curvePick()
-        local st = curveState
-        local now = os.clock()
-        local b = st.nearBall
-        if b and now - st.nearAt < 0.1 and b.Parent and not b.Anchored then return b end
-        st.nearBall, st.nearAt = nil, now
-        local chr = LocalPlayer.Character
-        local hrp = chr and chr:FindFirstChild("HumanoidRootPart")
-        if not hrp then return nil end
-        local pos = hrp.Position
-        local bestD, bestBall, anyD, anyBall = math.huge, nil, math.huge, nil
-        for _, ball in ipairs(getBalls()) do
-            if ball.Parent and not ball.Anchored then
-                local d = (ball.Position - pos).Magnitude
-                if d < anyD then anyD, anyBall = d, ball end
-                if d < bestD and ball.AssemblyLinearVelocity.Magnitude >= MIN_SPEED then bestD, bestBall = d, ball end
-            end
-        end
-        st.nearBall = bestBall or anyBall
-        return st.nearBall
-    end
-
-    local function curveGuiParent()
-        if typeof(gethui) == "function" then
-            local ok, g = pcall(gethui)
-            if ok and g then return g end
-        end
-        local lp = LocalPlayer
-        local pg = lp and lp:FindFirstChild("PlayerGui")
-        if pg then return pg end
-        local ok, cg = pcall(function() return game:GetService("CoreGui") end)
-        return ok and cg or nil
-    end
-
-    -- legenda 2D presa acima da bola (BillboardGui no PlayerGui/CoreGui, nunca na bola)
-    local function curveBadgeNew()
-        local parent = curveGuiParent()
-        if not parent then return nil end
-        local gui = Instance.new("BillboardGui")
-        gui.Name = "Wyse_CurveBadge"
-        gui.AlwaysOnTop = true
-        gui.StudsOffset = Vector3.new(0, 2.4, 0)
-        gui.Size = UDim2.fromOffset(190, 58)
-        gui.MaxDistance = 400
-        gui.Enabled = false
-        gui.Adornee = nil
-        local labels = {}
-        for i = 1, 3 do
-            local tl = Instance.new("TextLabel")
-            tl.Name = "Line" .. i
-            tl.BackgroundTransparency = 1
-            tl.BorderSizePixel = 0
-            tl.Size = UDim2.new(1, 0, 0, 18)
-            tl.Position = UDim2.fromOffset(0, (i - 1) * 19)
-            tl.Font = Enum.Font.GothamBold
-            tl.TextSize = 13
-            tl.TextColor3 = COL_NEU
-            tl.TextStrokeColor3 = Color3.new(0, 0, 0)
-            tl.TextStrokeTransparency = 0.35
-            tl.TextXAlignment = Enum.TextXAlignment.Center
-            tl.TextYAlignment = Enum.TextYAlignment.Center
-            tl.Text = ""
-            tl.Parent = gui
-            labels[i] = tl
-        end
-        gui.Parent = parent
-        return { gui = gui, labels = labels, texts = {}, cols = {} }
-    end
-
-    local function curveBadgeDestroy()
-        local st = curveState
-        local bd = st.badge
-        if not bd then return end
-        st.badge = nil
-        if bd.gui then pcall(function() bd.gui:Destroy() end) end
-    end
-
-    local function curveBadgeApply(b, lines, cols, visible)
-        local st = curveState
-        local bd = st.badge
-        if not bd then return end
-        if not bd.gui or not bd.gui.Parent then
-            curveBadgeDestroy()
-            st.badge = curveBadgeNew()
-            bd = st.badge
-            if not bd then return end
-        end
-        local gui = bd.gui
-        if gui.Adornee ~= b then gui.Adornee = b end
-        if gui.Enabled ~= visible then gui.Enabled = visible end
-        if not visible then return end
-        for i = 1, 3 do
-            local tl = bd.labels[i]
-            local txt, col = lines[i] or "", cols[i] or COL_NEU
-            if bd.texts[i] ~= txt then
-                bd.texts[i] = txt
-                tl.Text = txt
-            end
-            if bd.cols[i] ~= col then
-                bd.cols[i] = col
-                tl.TextColor3 = col
-            end
-        end
-    end
-
-    local curveRowCache = { spin = {}, side = {}, curve = {} }
-    -- cache em tabela (nao da para gravar campo custom em Instance no Roblox)
-    local function curveRowPut(key, lbl, txt, col)
-        if not lbl then return end
-        local c = curveRowCache[key]
-        if c.text ~= txt then c.text = txt; lbl.Text = txt end
-        if c.col ~= col then c.col = col; lbl.TextColor3 = col end
-    end
-
-    local function curveApplyUi(now, b, visible)
-        local st = curveState
-        if now - st.uiAt < 0.09 then return end
-        st.uiAt = now
-        local info = st.info
-        curveRowPut("spin", curveRowSpin, info.spinText, info.spinCol)
-        curveRowPut("side", curveRowSide, info.sideText, info.sideCol)
-        curveRowPut("curve", curveRowCurve, info.curveText, info.curveCol)
-        curveBadgeApply(visible and b or nil, info.lines, info.cols, visible and b ~= nil)
-    end
-
-    local function curveUiReset()
-        curveRowPut("spin", curveRowSpin, "Giro: --", COL_NEU)
-        curveRowPut("side", curveRowSide, "Sidespin: --", COL_NEU)
-        curveRowPut("curve", curveRowCurve, "Curva: --", COL_NEU)
-    end
-
-    local function curveFrame()
-        local st = curveState
-        local cfg = ballCurveConfig
-        if not cfg.Enabled or not alive then return end
-        local now = os.clock()
-        local b = curvePick()
-        if b ~= st.ball then
-            st.ball = b
-            st.n, st.i, st.lt, st.lv, st.acc = 0, 0, 0, Vector3.zero, nil
-            st.kickAt, st.spin, st.segStart = -9, 0, now
-            table.clear(curveBorn)
-        end
-        local info = st.info
-        local lines, cols = info.lines, info.cols
-        if not b then
-            info.spinText, info.spinCol = "Giro: --", COL_NEU
-            info.sideText, info.sideCol = "Sidespin: --", COL_NEU
-            info.curveText, info.curveCol = "Curva: --", COL_NEU
-            lines[1], lines[2], lines[3] = "", "", ""
-            cols[1], cols[2], cols[3] = COL_NEU, COL_NEU, COL_NEU
-            curveApplyUi(now, nil, false)
-            return
-        end
-        local v = b.AssemblyLinearVelocity
-        local w = b.AssemblyAngularVelocity
-        local dt = now - st.lt
-        local guess = st.lv + (st.acc or Vector3.zero) * dt
-        local jump = st.lt == 0 or dt > 0.1 or (v - guess).Magnitude > 12 + 60 * math.max(dt, 0)
-        if jump then
-            local pv = st.lv
-            -- quique no chao nao conta como chute: nao reabre o hold
-            local bounce = st.lt ~= 0 and pv.Y < -4 and v.Y > 0
-                and (v * FLAT).Magnitude <= (pv * FLAT).Magnitude + 2
-            if not bounce then
-                st.kickAt, st.spin = v.Magnitude > 15 and now or -9, 0
-            end
-            st.segStart = now
-            st.n = 0
-            st.acc = nil
-            st.i = st.i % 12 + 1
-            st.t[st.i], st.v[st.i] = now, v
-            st.n = 1
-            st.lt, st.lv = now, v
-        elseif dt >= 0.004 then
-            st.i = st.i % 12 + 1
-            st.t[st.i], st.v[st.i] = now, v
-            st.n = math.min(st.n + 1, 12)
-            st.lt, st.lv = now, v
-            st.acc = curveLsq(now, SAMPLE_SPAN, st.segStart, SAMPLE_LEAST)
-        end
-        -- sidespin maximo nos primeiros 0.45 s apos o chute (como o Vea)
-        if now - st.kickAt < SPIN_WINDOW and math.abs(w.Y) > math.abs(st.spin) then
-            st.spin = w.Y
-        end
-
-        info.spinText, info.spinCol = "Giro: neutro", COL_NEU
-        info.sideText, info.sideCol = "Sidespin: neutro", COL_NEU
-        info.curveText, info.curveCol = "Curva: --", COL_NEU
-        lines[1], cols[1] = "Giro neutro", COL_NEU
-        lines[2], cols[2] = "Sidespin neutro", COL_NEU
-        lines[3], cols[3] = "Curva: --", COL_NEU
-        local vf = v * FLAT
-        local hspd = vf.Magnitude
-        if hspd < MIN_HSPEED then
-            lines[1], lines[2], lines[3] = "Sem direcao", "", ""
-            info.spinText = "Giro: --"
-            info.sideText = "Sidespin: --"
-            info.curveText = "Curva: --"
-        else
-            local h = vf / hspd
-            local right = h:Cross(UP) -- direita em relacao ao deslocamento horizontal
-            local wTop = w:Dot(right)
-            if wTop <= -SPIN_MIN then
-                info.spinText = string.format("Giro: Topspin %.0f rad/s", -wTop)
-                info.spinCol = COL_TOP
-                lines[1] = string.format("Topspin %.0f rad/s", -wTop)
-                cols[1] = COL_TOP
-            elseif wTop >= SPIN_MIN then
-                info.spinText = string.format("Giro: Backspin %.0f rad/s", wTop)
-                info.spinCol = COL_BACK
-                lines[1] = string.format("Backspin %.0f rad/s", wTop)
-                cols[1] = COL_BACK
-            end
-            local sideAbs = math.abs(w.Y)
-            if sideAbs >= SPIN_MIN then
-                info.sideText = string.format("Sidespin: %.0f rad/s", sideAbs)
-                info.sideCol = COL_SIDE
-                lines[2] = string.format("Sidespin %.0f rad/s", sideAbs)
-                cols[2] = COL_SIDE
-            end
-            -- hold pos-chute: BodyVelocity recente ou 0.31 s depois do chute
-            local bv = b:FindFirstChildOfClass("BodyVelocity")
-            local hold = 0
-            if bv then
-                curveBorn[bv] = curveBorn[bv] or now
-                hold = math.max(HOLD_TIME - (now - curveBorn[bv]), 0)
-            elseif now - st.kickAt < HOLD_TIME then
-                hold = HOLD_TIME - (now - st.kickAt)
-            end
-            -- curva medida: aceleracao lateral (gravidade/drag/freio sao verticais ou paralelos a v)
-            -- durante o hold (BodyVelocity/servo) usa a previsao pelo sidespin, como o Vea
-            local measured, aLat = false, 0
-            if hold <= 0 and st.acc and now - st.segStart > 0.05 then
-                measured = true
-                aLat = st.acc:Dot(right)
-            end
-            local sideEff = math.abs(st.spin) >= math.abs(w.Y) and st.spin or w.Y
-            local dir, mode = 0, "none"
-            if measured and aLat >= LAT_MIN then
-                dir, mode = 1, "measured"
-            elseif measured and aLat <= -LAT_MIN then
-                dir, mode = -1, "measured"
-            elseif hold > 0 then
-                mode = "predicted"
-                if sideEff >= SIDE_MIN then dir = 1 elseif sideEff <= -SIDE_MIN then dir = -1 end
-            elseif measured then
-                mode = "straight"
-            end
-            if mode == "measured" then
-                local mag = math.abs(aLat)
-                if dir > 0 then
-                    info.curveText = string.format("Curva: direita %.1f u/s2", mag)
-                    info.curveCol = COL_RIGHT
-                    lines[3] = string.format("Curva: direita %.1f", mag)
-                    cols[3] = COL_RIGHT
-                else
-                    info.curveText = string.format("Curva: esquerda %.1f u/s2", mag)
-                    info.curveCol = COL_LEFT
-                    lines[3] = string.format("Curva: esquerda %.1f", mag)
-                    cols[3] = COL_LEFT
-                end
-            elseif mode == "predicted" then
-                if dir > 0 then
-                    info.curveText, info.curveCol = "Curva prevista: direita", COL_RIGHT
-                    lines[3], cols[3] = "Prev.: DIREITA", COL_RIGHT
-                elseif dir < 0 then
-                    info.curveText, info.curveCol = "Curva prevista: esquerda", COL_LEFT
-                    lines[3], cols[3] = "Prev.: ESQUERDA", COL_LEFT
-                else
-                    info.curveText, info.curveCol = "Curva prevista: reta", COL_NEU
-                    lines[3], cols[3] = "Prev.: reta", COL_NEU
-                end
-            elseif mode == "straight" then
-                info.curveText, info.curveCol = "Curva: reta", COL_NEU
-                lines[3], cols[3] = "Curva: reta", COL_NEU
-            end
-        end
-        curveApplyUi(now, b, true)
-    end
-
-    local function curveStep()
-        local ok, err = pcall(curveFrame)
-        if not ok then
-            local st = curveState
-            local now = os.clock()
-            if now - st.errAt > 1 then
-                st.errAt = now
-                warn("[Wyse] Curve Detector: " .. tostring(err))
-            end
-        end
-    end
-
-    stopBallCurve = function()
-        local st = curveState
-        if st.conn then
-            st.conn:Disconnect()
-            st.conn = nil
-        end
-        curveBadgeDestroy()
-        st.ball, st.nearBall, st.nearAt = nil, nil, 0
-        st.n, st.i, st.lt, st.lv, st.acc = 0, 0, 0, Vector3.zero, nil
-        st.kickAt, st.spin, st.segStart, st.uiAt = -9, 0, 0, 0
-        table.clear(curveBorn)
-        curveUiReset()
-    end
-
-    syncBallCurve = function()
-        local st = curveState
-        if ballCurveConfig.Enabled and alive then
-            if not st.conn then
-                st.conn = RunService.PreRender:Connect(curveStep)
-            end
-            if ballCurveConfig.Badge then
-                if not st.badge then st.badge = curveBadgeNew() end
-            elseif st.badge then
-                curveBadgeDestroy()
-            end
-        elseif st.conn or st.badge then
-            stopBallCurve()
-        end
-    end
-end
-BallCurveGroup:AddToggle("BallCurveToggle", { Text = "Curve Detector", Default = false, Callback = function(p_on)
-        ballCurveConfig.Enabled = p_on
-        syncBallCurve()
-        do return end
-    end })
-BallCurveGroup:AddToggle("BallCurveBadge", { Text = "Legenda na bola", Default = true, Callback = function(p_on)
-        ballCurveConfig.Badge = p_on
-        syncBallCurve()
-        do return end
-    end })
-local function curveStatusRow(text)
-    local ok, row = pcall(function()
-        if BallCurveGroup.card and BallCurveGroup.card.Label then
-            return BallCurveGroup.card:Label(text)
-        end
-        return nil
-    end)
-    local lbl = ok and row and row:FindFirstChild("Text")
-    if not lbl then
-        -- fallback: linha estatica (nao atualiza) para nunca quebrar o carregamento
-        pcall(function() BallCurveGroup:AddLabel(text) end)
-    end
-    return lbl
-end
-curveRowSpin = curveStatusRow("Giro: --")
-curveRowSide = curveStatusRow("Sidespin: --")
-curveRowCurve = curveStatusRow("Curva: --")
-HumanoidGroup = Tabs.Character:AddLeftGroupbox("Humanoid")
-HumanoidGroup:AddToggle("CharSpeedToggle", { Text = "Speed Boost", Default = false })
-BoostersGroup = { Text = "Boost Value" }
-savedFogEnd = 0
-BoostersGroup.Default = savedFogEnd
-BoostersGroup.Min = savedFogEnd
-BoostersGroup.Max = 10
-BoostersGroup.Rounding = 1
-HumanoidGroup:AddSlider("CharSpeed", BoostersGroup)
-MovementGroup = Tabs.Character:AddRightGroupbox("Movement")
-MovementGroup:AddToggle("InfJumpToggle", { Text = "Infinite Jump", Default = false, Callback = function(p68_v1)
-        moveConfig.infJump = p68_v1
-        do return end
-    end })
-MovementGroup:AddSlider("JumpPowerSlider", { Text = "JumpPower", Default = 50, Min = 20, Max = 200, Rounding = 1, Callback = function(p50_v1)
-        moveConfig.jumpPower = p50_v1
-        do return end
-    end })
-MovementGroup:AddToggle("FlyToggle", { Text = "Simple Fly", Default = false, Callback = function(p34_v1)
-        moveConfig.flyEnabled = p34_v1
-        do return end
-    end })
-MovementGroup:AddSlider("FlySpeedSlider", { Text = "Fly Speed", Default = 60, Min = 10, Max = 300, Rounding = 5, Callback = function(p17_v1)
-        moveConfig.flySpeed = p17_v1
-        do return end
-    end })
-AutoguardGroup = Tabs.Character:AddLeftGroupbox("Autoguard")
-AutoguardToggle = AutoguardGroup:AddToggle("AutoguardToggle", { Text = "Enabled", Default = false, Callback = function(p53_v1)
-        setAutoguard(p53_v1)
-        do return end
-    end })
-AutoguardToggle:AddKeyPicker("AutoguardKeybind", { Default = "LeftAlt", Text = "Toggle Key", SyncToggleState = true, Mode = "Toggle" })
-AutoguardGroup:AddDivider()
-AutoguardGroup:AddSlider("AGFollowDist", { Text = "Follow Distance", Default = 1.8, Min = 0.5, Max = 2, Rounding = 1, Callback = function(p18_v1)
-        autoguardConfig.followDistance = p18_v1
-        do return end
-    end })
-AutoguardGroup:AddSlider("AGPrediction", { Text = "Prediction Time", Default = 0.22, Min = 0, Max = 0.6, Rounding = 2, Callback = function(p64_v1)
-        autoguardConfig.predictionTime = p64_v1
-        do return end
-    end })
-BoostersGroup = Tabs.Character
-BoostersGroup = BoostersGroup:AddRightGroupbox("Boosters")
-BoostersGroup:AddToggle("FrameUnlockToggle", { Text = "FPS Unlocker", Default = false, Tooltip = "Disables post-processing + forces high FPS", Callback = function(p20_v1)
-        setFrameUnlock(p20_v1)
-        do return end
-    end })
-savedFogEnd = nil
-savedFogStart = nil
-enableNoFog = function()
-        local p6_v1, p6_v2, p6_v3
-        p6_v1 = LocalPlayer.Character
-        if not p6_v1 then
-            do return nil end
-        end
-        p6_v2 = p6_v1:FindFirstChild("HumanoidRootPart")
-        if not p6_v2 then
-            do return nil end
-        end
-        p6_v3 = (not savedFogEnd) or (not savedFogEnd.Parent)
-        if p6_v3 then
-            savedFogEnd = Instance.new("BodyVelocity")
-            p6_v3 = savedFogEnd
-            p6_v3.MaxForce = Vector3.new(1000000000, 1000000000, 1000000000)
-            p6_v3.Velocity = Vector3.zero
-            p6_v3.Parent = p6_v2
-        end
-        p6_v3 = (not savedFogStart) or (not savedFogStart.Parent)
-        if p6_v3 then
-            savedFogStart = Instance.new("BodyGyro")
-            p6_v3 = savedFogStart
-            p6_v3.MaxTorque = Vector3.new(1000000000, 1000000000, 1000000000)
-            p6_v3.P = 1000
-            p6_v3.D = 50
-            p6_v3.CFrame = p6_v2.CFrame
-            p6_v3.Parent = p6_v2
-        end
-        do return p6_v2 end
-    end
-disableNoFog = function()
-        if savedFogEnd then
-            savedFogEnd:Destroy()
-            savedFogEnd = nil
-        end
-        if savedFogStart then
-            savedFogStart:Destroy()
-            savedFogStart = nil
-        end
-        do return end
-    end
-EnvGroup = Tabs.Visuals:AddLeftGroupbox("Environment")
-EnvGroup:AddToggle("NoFogToggle", { Text = "No Fog", Default = false, Callback = function(p21_v1)
-        moveConfig.noFog = p21_v1
-        do return end
-    end })
-EnvGroup:AddDivider()
-EnvGroup:AddToggle("PlayerESPToggle", { Text = "Player ESP", Default = false, Callback = function(p14_v1)
-        playerEspEnabled = p14_v1
-        updatePlayerEsp()
-        do return end
-    end }):AddColorPicker("PlayerESPColor", { Default = ColPureWhite, Title = "Player Color", Transparency = 0.5, Callback = function(p71_v1)
-        local p71_v2, p71_v3
-        playerEspColor = p71_v1
-        for p71_v5, p71_v6 in pairs(playerEspHighlights) do
-            p71_v6.FillColor = p71_v1
-        end
-        do return end
-    end })
-EnvGroup:AddSlider("PlayerESPTransparency", { Text = "ESP Fill", Default = 0.5, Min = 0, Max = 1, Rounding = 2, Callback = function(p22_v1)
-        local p22_v2, p22_v3
-        playerEspTransparency = p22_v1
-        for p22_v5, p22_v6 in pairs(playerEspHighlights) do
-            p22_v6.FillTransparency = p22_v1
-        end
-        do return end
-    end })
--- Skybox: seletor + prévia. Para adicionar outra, copie uma entrada de Skybox.list e inclua o nome em Skybox.order.
--- Cada entrada tem as 6 faces (Bk, Dn, Ft, Lf, Rt, Up) e, opcionalmente, o ID usado na prévia.
-local Skybox = {
-        enabled = false,
-        selected = "Padrão Roblox",
-        sky = nil,
-        ours = false,
-        original = nil,
-        previewObj = nil,
-        props = { Bk = "SkyboxBk", Dn = "SkyboxDn", Ft = "SkyboxFt", Lf = "SkyboxLf", Rt = "SkyboxRt", Up = "SkyboxUp" },
-        order = { "Padrão Roblox", "Set 1 (devforum)", "Custom ID" },
-        list = {
-            ["Padrão Roblox"] = { faces = {
-                Bk = "rbxasset://textures/sky/sky512_bk.tex", Dn = "rbxasset://textures/sky/sky512_dn.tex",
-                Ft = "rbxasset://textures/sky/sky512_ft.tex", Lf = "rbxasset://textures/sky/sky512_lf.tex",
-                Rt = "rbxasset://textures/sky/sky512_rt.tex", Up = "rbxasset://textures/sky/sky512_up.tex" } },
-            ["Set 1 (devforum)"] = { faces = {
-                Bk = 144933338, Dn = 144931530, Ft = 144933262, Lf = 144933244, Rt = 144933299, Up = 144931564 },
-                preview = 144933262 },
-            ["Custom ID"] = {},
-        },
-    }
-function Skybox.toAsset(id)
-        if type(id) == "string" and id:find("://", 1, true) then
-            return id
-        end
-        return "rbxassetid://" .. tostring(id)
-    end
-function Skybox.ensure()
-        local sky = Skybox.sky
-        if sky and sky.Parent == Lighting then
-            return sky
-        end
-        sky = Lighting:FindFirstChildOfClass("Sky")
-        if sky then
-            Skybox.ours = false
-            Skybox.original = { Celestial = sky.CelestialBodiesShown }
-            for key, prop in pairs(Skybox.props) do
-                Skybox.original[key] = sky[prop]
-            end
-            Skybox.sky = sky
-        else
-            sky = Instance.new("Sky")
-            sky.Name = "WyseSky"
-            Skybox.ours = true
-            Skybox.original = nil
-            Skybox.sky = sky
-            sky.Parent = Lighting
-        end
-        return sky
-    end
-function Skybox.apply()
-        if not Skybox.enabled then
-            return
-        end
-        local entry = Skybox.list[Skybox.selected]
-        if not (entry and entry.faces) then
-            return
-        end
-        local sky = Skybox.ensure()
-        for key, prop in pairs(Skybox.props) do
-            sky[prop] = Skybox.toAsset(entry.faces[key])
-        end
-        sky.CelestialBodiesShown = false
-    end
-function Skybox.restore()
-        local sky = Skybox.sky
-        Skybox.sky = nil
-        if not sky then
-            return
-        end
-        if Skybox.ours then
-            pcall(function()
-                sky:Destroy()
-            end)
-        elseif Skybox.original and sky.Parent then
-            for key, prop in pairs(Skybox.props) do
-                sky[prop] = Skybox.original[key]
-            end
-            sky.CelestialBodiesShown = Skybox.original.Celestial
-        end
-        Skybox.original = nil
-    end
-function Skybox.preview()
-        if not Skybox.previewObj then
-            return
-        end
-        local entry = Skybox.list[Skybox.selected]
-        local img = (entry and entry.preview and Skybox.toAsset(entry.preview)) or ""
-        pcall(function()
-            if Skybox.previewObj.SetImage then
-                Skybox.previewObj:SetImage(img)
-            else
-                Skybox.previewObj.Image = img
-            end
-        end)
-    end
--- Char Skin: copia a aparência de outro jogador no SEU personagem (visual local, só você vê)
-local Skin = { target = nil, targetName = nil, keep = false, busy = false }
-function Skin.resolve(text)
-        local name = tostring(text or ""):gsub("^%s+", "")
-        name = name:gsub("%s+$", "")
-        if name == "" then
-            return nil
-        end
-        local lower = name:lower()
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr.Name:lower() == lower or plr.DisplayName:lower() == lower then
-                return plr.UserId, plr.Name
-            end
-        end
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr.Name:lower():find(lower, 1, true) or plr.DisplayName:lower():find(lower, 1, true) then
-                return plr.UserId, plr.Name
-            end
-        end
-        local ok, id = pcall(function()
-            return Players:GetUserIdFromNameAsync(name)
-        end)
-        if ok and id then
-            return id, name
-        end
-        if tonumber(name) then
-            return tonumber(name), name
-        end
-        return nil
-    end
-local SKIN_R15_PARTS = { "Head", "UpperTorso", "LowerTorso", "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot" }
-local function meshKey(id)
-        return tostring(id or ""):match("%d+") or ""
-    end
--- Troca as partes do corpo que são diferentes (cabeça headless, pernas Korblox, pacotes de corpo)
-function Skin.swapBody(char, hum, rig)
-        local swapped, headSwapped = 0, false
-        if hum.RigType == Enum.HumanoidRigType.R15 then
-            local neckWas = hum.RequiresNeck
-            pcall(function() hum.RequiresNeck = false end)
-            for _, name in ipairs(SKIN_R15_PARTS) do
-                local old, new = char:FindFirstChild(name), rig:FindFirstChild(name)
-                if old and new and old:IsA("MeshPart") and new:IsA("MeshPart") then
-                    if meshKey(old.MeshId) ~= meshKey(new.MeshId) then
-                        local clone = new:Clone()
-                        for _, ch in ipairs(clone:GetChildren()) do
-                            if ch:IsA("Motor6D") then
-                                ch:Destroy()
-                            end
-                        end
-                        for _, m in ipairs(char:GetDescendants()) do
-                            if m:IsA("Motor6D") then
-                                if m.Part0 == old then m.Part0 = clone end
-                                if m.Part1 == old then m.Part1 = clone end
-                            end
-                        end
-                        for _, ch in ipairs(old:GetChildren()) do
-                            if ch:IsA("Motor6D") then
-                                ch.Parent = clone
-                            end
-                        end
-                        clone.CFrame = old.CFrame
-                        clone.Anchored = false
-                        clone.Parent = char
-                        old:Destroy()
-                        swapped = swapped + 1
-                        if name == "Head" then headSwapped = true end
-                    else
-                        pcall(function() old.Color = new.Color end)
-                    end
-                end
-            end
-            task.delay(1, function()
-                pcall(function() hum.RequiresNeck = neckWas end)
-            end)
-        else
-            -- R6: cabeça (headless etc.) = SpecialMesh da cabeça; braços/pernas de pacote vêm como CharacterMesh (copiados depois)
-            local head, newHead = char:FindFirstChild("Head"), rig:FindFirstChild("Head")
-            if head and newHead then
-                local oldMesh = head:FindFirstChildOfClass("SpecialMesh")
-                local newMesh = newHead:FindFirstChildOfClass("SpecialMesh")
-                local differs = (oldMesh == nil) ~= (newMesh == nil)
-                if oldMesh and newMesh then
-                    differs = meshKey(oldMesh.MeshId) ~= meshKey(newMesh.MeshId) or oldMesh.MeshType ~= newMesh.MeshType
-                        or oldMesh.Scale ~= newMesh.Scale or oldMesh.Offset ~= newMesh.Offset or meshKey(oldMesh.TextureId) ~= meshKey(newMesh.TextureId)
-                end
-                if differs then
-                    if oldMesh then oldMesh:Destroy() end
-                    if newMesh then newMesh:Clone().Parent = head end
-                    swapped = swapped + 1
-                end
-                pcall(function()
-                    head.Transparency = newHead.Transparency
-                end)
-            end
-            for _, name in ipairs({ "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }) do
-                local old, new = char:FindFirstChild(name), rig:FindFirstChild(name)
-                if old and new then
-                    pcall(function() old.Color = new.Color end)
-                end
-            end
-        end
-        return swapped, headSwapped
-    end
--- Copia attachments que faltam (HairAttachment, HatAttachment, FaceFrontAttachment...) para os acessórios terem onde encaixar
-function Skin.ensureAttachments(char, source)
-        for _, srcPart in ipairs(source:GetChildren()) do
-            if srcPart:IsA("BasePart") then
-                local mine = char:FindFirstChild(srcPart.Name)
-                if mine then
-                    for _, at in ipairs(srcPart:GetChildren()) do
-                        if at:IsA("Attachment") and not mine:FindFirstChild(at.Name) then
-                            at:Clone().Parent = mine
-                        end
-                    end
-                end
-            end
-        end
-    end
--- Solda um acessório que já está dentro do personagem.
--- 1) attachment de mesmo nome (HairAttachment, HatAttachment, ...)
--- 2) fallback: topo da cabeça, compensando o attachment do Handle
-function Skin.weldAccessory(char, acc)
-        local handle = acc:FindFirstChild("Handle")
-        if not handle then
-            return false
-        end
-        for _, ch in ipairs(handle:GetChildren()) do
-            if ch:IsA("Weld") or ch:IsA("WeldConstraint") then
-                local usable = true
-                if ch:IsA("Weld") then
-                    local p0, p1 = ch.Part0, ch.Part1
-                    usable = p0 ~= nil and p1 ~= nil and p0 ~= p1 and (p0 == handle or p1 == handle)
-                    if usable then
-                        local cur, inside = (p0 == handle) and p1 or p0, false
-                        while cur do
-                            if cur == char then inside = true break end
-                            cur = cur.Parent
-                        end
-                        usable = inside
-                    end
-                end
-                if usable then
-                    return true
-                end
-                ch:Destroy()
-            end
-        end
-        -- 1) só partes do corpo: nunca soldar em outro acessório
-        for _, at in ipairs(handle:GetChildren()) do
-            if at:IsA("Attachment") then
-                for _, part in ipairs(char:GetDescendants()) do
-                    local isBody = part:IsA("BasePart") and part ~= handle
-                        and not (part.Parent and part.Parent:IsA("Accoutrement"))
-                    if isBody then
-                        local target = part:FindFirstChild(at.Name)
-                        if target and target:IsA("Attachment") then
-                            local weld = Instance.new("Weld")
-                            weld.Name = "AccessoryWeld"
-                            weld.Part0 = part
-                            weld.Part1 = handle
-                            weld.C0 = target.CFrame
-                            weld.C1 = at.CFrame
-                            weld.Parent = handle
-                            handle.CFrame = part.CFrame * weld.C0 * weld.C1:Inverse()
-                            return true
-                        end
-                    end
-                end
-            end
-        end
-        -- 2) fallback: topo da cabeça
-        local head = char:FindFirstChild("Head")
-        if not head then
-            return false
-        end
-        local at = handle:FindFirstChildWhichIsA("Attachment")
-        local top = CFrame.new(0, head.Size.Y / 2, 0)
-        local weld = Instance.new("Weld")
-        weld.Name = "AccessoryWeld"
-        weld.Part0 = head
-        weld.Part1 = handle
-        weld.C0 = at and (top * at.CFrame:Inverse()) or top
-        weld.C1 = CFrame.identity
-        weld.Parent = handle
-        handle.CFrame = head.CFrame * weld.C0 * weld.C1:Inverse()
-        return true
-    end
--- mantém o nome antigo para outros chamadores
-function Skin.weldFallback(char, acc)
-        return Skin.weldAccessory(char, acc)
-    end
--- Remove camadas 3D (WrapLayer/WrapTarget). Em R6 elas não deformam e
--- deixam o cabelo/roupa fora de posição.
-function Skin.fixLayered(acc)
-        local handle = acc:FindFirstChild("Handle")
-        if not handle then
-            return 0
-        end
-        local removed = 0
-        for _, ch in ipairs(handle:GetChildren()) do
-            if ch:IsA("WrapLayer") or ch:IsA("WrapTarget") then
-                ch:Destroy()
-                removed = removed + 1
-            end
-        end
-        handle.Anchored = false
-        handle.CanCollide = false
-        handle.Massless = true
-        handle.LocalTransparencyModifier = 0
-        return removed > 0 and 1 or 0
-    end
--- R6: clona o acessório e solda na mão. Os welds antigos do clone apontam para
--- a cabeça do rig de origem (fora do workspace) e não atuam, então são removidos.
-function Skin.addAccessoryR6(char, item)
-        local clone = item:Clone()
-        local handle = clone:FindFirstChild("Handle")
-        if not handle then
-            clone:Destroy()
-            return false, false
-        end
-        local hadLayers = false
-        for _, ch in ipairs(handle:GetChildren()) do
-            if ch:IsA("WrapLayer") or ch:IsA("WrapTarget") then
-                ch:Destroy()
-                hadLayers = true
-            elseif ch:IsA("Weld") or ch:IsA("WeldConstraint") or ch:IsA("Motor6D") then
-                ch:Destroy()
-            end
-        end
-        handle.Anchored = false
-        handle.CanCollide = false
-        handle.Massless = true
-        handle.LocalTransparencyModifier = 0
-        clone.Parent = char
-        if not Skin.weldAccessory(char, clone) then
-            clone:Destroy()
-            return false, hadLayers
-        end
-        return true, hadLayers
-    end
--- ViewportFrame não simula física: aplica os welds na mão antes de renderizar.
--- O rig de CreateHumanoidModelFromDescription já vem com AccessoryWeld (Handle -> parte do corpo),
--- mas o Handle só encosta no corpo quando a física roda; no viewport ele fica parado na posição
--- crua do template (longe do personagem) e o cabelo aparece fora da cabeça.
-function Skin.snapAccessoryWelds(model)
-        local snapped = 0
-        local function applyWeld(handle, weld)
-                local p0, p1 = weld.Part0, weld.Part1
-                if not p0 or not p1 or p0 == p1 then
-                        return false
-                end
-                if p0 == handle then
-                        handle.CFrame = p1.CFrame * weld.C1 * weld.C0:Inverse()
-                        return true
-                elseif p1 == handle then
-                        handle.CFrame = p0.CFrame * weld.C0 * weld.C1:Inverse()
-                        return true
-                end
-                return false
-        end
-        local function snapHandle(handle)
-                local done = false
-                for _, ch in ipairs(handle:GetChildren()) do
-                        if ch:IsA("Weld") and applyWeld(handle, ch) then
-                                done = true
-                        end
-                end
-                return done
-        end
-        for _, acc in ipairs(model:GetChildren()) do
-                if acc:IsA("Accessory") then
-                        local handle = acc:FindFirstChild("Handle")
-                        if handle then
-                                local done = snapHandle(handle)
-                                if not done and Skin.weldAccessory(model, acc) then
-                                        done = snapHandle(handle)
-                                end
-                                if done then
-                                        snapped = snapped + 1
-                                end
-                        end
-                end
-        end
-        return snapped
-    end
-function Skin.apply(userId)
-        local char = LocalPlayer.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if not hum then
-            return false, "personagem não encontrado"
-        end
-        local ok, desc = pcall(function()
-            return Players:GetHumanoidDescriptionFromUserId(userId)
-        end)
-        -- fonte da aparência: rig completo montado a partir da descrição (tem corpo + acessórios + roupas)
-        local source, isRig = nil, false
-        if ok and desc then
-            local okR, rig = pcall(function()
-                return Players:CreateHumanoidModelFromDescription(desc, hum.RigType)
-            end)
-            if okR and rig then
-                source, isRig = rig, true
-            end
-        end
-        if not source then
-            local okM, model = pcall(function()
-                return Players:GetCharacterAppearanceAsync(userId)
-            end)
-            if okM and model then
-                source = model
-            end
-        end
-        if not source then
-            if ok and desc and pcall(function() hum:ApplyDescription(desc) end) then
-                return true, nil, 0, 0
-            end
-            return false, "não consegui carregar a aparência desse jogador"
-        end
-        pcall(function() hum:RemoveAccessories() end)
-        for _, ch in ipairs(char:GetChildren()) do
-            if ch:IsA("Accessory") or ch:IsA("Shirt") or ch:IsA("Pants") or ch:IsA("ShirtGraphic") or ch:IsA("BodyColors") or ch:IsA("CharacterMesh") then
-                ch:Destroy()
-            end
-        end
-        local swapped, headSwapped = 0, false
-        if isRig then
-            local okS, n, h = pcall(Skin.swapBody, char, hum, source)
-            if okS then swapped, headSwapped = n, h end
-        end
-        pcall(Skin.ensureAttachments, char, source)
-        local accessories, layered = 0, 0
-        for _, item in ipairs(source:GetChildren()) do
-            if item:IsA("Accessory") then
-                if hum.RigType == Enum.HumanoidRigType.R15 then
-                    if pcall(function() hum:AddAccessory(item) end) then
-                        accessories = accessories + 1
-                    else
-                        local clone = item:Clone()
-                        clone.Parent = char
-                        accessories = accessories + 1
-                    end
-                else
-                    local okAdd, hadLayers = Skin.addAccessoryR6(char, item)
-                    if okAdd then
-                        accessories = accessories + 1
-                        if hadLayers then
-                            layered = layered + 1
-                        end
-                    end
-                end
-            elseif item:IsA("Shirt") or item:IsA("Pants") or item:IsA("ShirtGraphic") or item:IsA("BodyColors") or item:IsA("CharacterMesh") then
-                item.Parent = char
-                if item:IsA("CharacterMesh") then
-                    swapped = swapped + 1
-                end
-            end
-        end
-        local myHead = char:FindFirstChild("Head")
-        local newHead = source:FindFirstChild("Head")
-        if myHead and newHead and not headSwapped then
-            local newFace = newHead:FindFirstChildOfClass("Decal")
-            local oldFace = myHead:FindFirstChildOfClass("Decal")
-            if oldFace then
-                oldFace:Destroy()
-            end
-            if newFace then
-                newFace:Clone().Parent = myHead
-            end
-        end
-        return true, nil, accessories, swapped, layered
-    end
-function Skin.run(userId, label)
-        if Skin.busy then
-            pcall(function()
-                Library:Notify({ Title = "Skin", Description = "Aguarde, ainda aplicando a skin anterior", Time = 3 })
-            end)
-            return
-        end
-        Skin.busy = true
-        task.spawn(function()
-            local ok, err, count, parts, layered = Skin.apply(userId)
-            Skin.busy = false
-            pcall(function()
-                local msg = ok and ("Aplicada: " .. tostring(label) .. " (" .. tostring(count or 0) .. " acessórios, " .. tostring(parts or 0) .. " partes do corpo" .. ((layered or 0) > 0 and (", " .. layered .. " em camada 3D ajustados") or "") .. ")") or ("Falhou: " .. tostring(err))
-                Library:Notify({ Title = "Skin", Description = msg, Time = 4 })
-            end)
-        end)
-    end
-track(LocalPlayer.CharacterAdded:Connect(function()
-        if Skin.keep and Skin.target then
-            task.wait(1.5)
-            Skin.run(Skin.target, Skin.targetName)
-        end
-    end))
--- Preview 3D da skin (viewport) antes de aplicar
-function Skin.previewName(text)
-        local vp = Skin.viewport
-        if not vp then
-            return
-        end
-        Skin.previewToken = (Skin.previewToken or 0) + 1
-        local token = Skin.previewToken
-        task.spawn(function()
-            if tostring(text or ""):match("^%s*$") then
-                vp:SetModel(nil)
-                vp:SetText("Digite um nome e aperte Enter para ver a skin")
-                return
-            end
-            vp:SetText("carregando...")
-            local id = Skin.resolve(text)
-            if token ~= Skin.previewToken then
-                return
-            end
-            if not id then
-                vp:SetModel(nil)
-                vp:SetText("Jogador não encontrado")
-                return
-            end
-            local char = LocalPlayer.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            local rigType = hum and hum.RigType or Enum.HumanoidRigType.R15
-            local ok, desc = pcall(function()
-                return Players:GetHumanoidDescriptionFromUserId(id)
-            end)
-            local rig
-            if ok and desc then
-                local okR, r = pcall(function()
-                    return Players:CreateHumanoidModelFromDescription(desc, rigType)
-                end)
-                rig = okR and r or nil
-            end
-            if token ~= Skin.previewToken then
-                if rig then rig:Destroy() end
-                return
-            end
-            if not rig then
-                vp:SetModel(nil)
-                vp:SetText("Não consegui carregar o preview")
-                return
-            end
-            for _, d in ipairs(rig:GetDescendants()) do
-                if d:IsA("BaseScript") then
-                    d:Destroy()
-                elseif d:IsA("WrapLayer") then
-                    d:Destroy() -- R6 não usa camada 3D; sem isso o cabelo sai do lugar
-                end
-            end
-            for _, acc in ipairs(rig:GetChildren()) do
-                if acc:IsA("Accessory") then
-                    pcall(Skin.weldAccessory, rig, acc)
-                end
-            end
-            Skin.snapAccessoryWelds(rig)
-            pcall(function() rig.HumanoidRootPart.Anchored = true end)
-            vp:SetModel(rig)
-            vp:SetText("")
-        end)
-    end
-local SkinGroup = Tabs.Visuals:AddLeftGroupbox("Char Skin")
-SkinGroup:AddInput("SkinUsername", { Text = "Nome do jogador", Default = "", Finished = true, Placeholder = "username, display name ou ID", Callback = function(p_text)
-        Skin.pendingName = p_text
-        Skin.previewName(p_text)
-    end })
-Skin.viewport = SkinGroup:AddViewport("SkinPreview", { Height = 220, Placeholder = "Digite um nome e aperte Enter para ver a skin" })
-SkinGroup:AddButton("SkinPreviewButton", { Text = "Atualizar preview", Func = function()
-        Skin.previewName(Options.SkinUsername.Value)
-    end })
-SkinGroup:AddButton("SkinApplyButton", { Text = "Aplicar Skin", Func = function()
-        local id, label = Skin.resolve(Options.SkinUsername.Value)
-        if not id then
-            pcall(function()
-                Library:Notify({ Title = "Skin", Description = "Jogador não encontrado", Time = 4 })
-            end)
-            return
-        end
-        Skin.target, Skin.targetName = id, label
-        Skin.run(id, label)
-    end })
-SkinGroup:AddButton("SkinRestoreButton", { Text = "Restaurar minha skin", Func = function()
-        Skin.target, Skin.targetName = nil, nil
-        Skin.run(LocalPlayer.UserId, "minha skin")
-    end })
-SkinGroup:AddToggle("SkinKeepToggle", { Text = "Manter ao renascer", Default = false, Tooltip = "Reaplica a skin escolhida sempre que seu personagem respawnar", Callback = function(p_on)
-        Skin.keep = p_on
-    end })
--- >>> PRS_PLAYERS_DATA (gerado por build/gen_prs_list.py; nao editar a mao)
--- Jogadores do prstracker.gg (season 17), separados por classe e posicao.
--- classe: X, S+, S, S-, A+, A, A-, B+, B, B-, C+, C, C-, D; "" = sem classe.
--- posicao: GK, DEF, MID, FWD; "" = o site nao tem posicao registrada.
--- cada linha e { username, roblox_id }. Total: 1060 jogadores.
-local PRS_PLAYERS = {
-    ["X"] = {
-        ["MID"] = {
-            {"aerovah","32842961"}, {"defantastico","632590827"}, {"mezmerised","107923435"},
-        },
-        ["FWD"] = {
-            {"ElShaarawyPro","51593994"}, {"veIverde","78420202"},
-        },
-    },
-    ["S+"] = {
-        ["MID"] = {
-            {"j5mes","39693661"}, {"Vaylon","71319784"},
-        },
-        ["FWD"] = {
-            {"jessnaldo","318826640"},
-        },
-    },
-    ["S"] = {
-        ["DEF"] = {
-            {"brianbrobs","1713828103"}, {"Jack924833","1156742"}, {"Jaldini","17573238"},
-            {"k6irz","1722460591"}, {"yakarll","45731407"},
-        },
-        ["MID"] = {
-            {"AlmondMiIkJR","3899471281"}, {"fantasy111111111111","921112867"}, {"frreeezz","24863186"},
-            {"playoffskinq","43134643"}, {"RebeIinq","52639150"}, {"toiIetdoodoo","716027342"},
-            {"vnpthu","18925142"}, {"xyxyxxyxyxyxyxyxy","53227906"},
-        },
-        ["FWD"] = {
-            {"killzoneshade","3217330220"}, {"legend1nho","33849840"}, {"rightleftsent","605053496"},
-            {"taxmansato","184297807"},
-        },
-        [""] = {
-            {"DinhoXI","19679492"},
-        },
-    },
-    ["S-"] = {
-        ["DEF"] = {
-            {"airskillz","536682421"}, {"dannyvoetballer","51701280"}, {"omarclampzs","115342437"},
-            {"Ozueki","1214557337"},
-        },
-        ["MID"] = {
-            {"bruncatchingfire","48855960"}, {"madapple2","22725896"}, {"neymzrr","1236116064"},
-        },
-        ["FWD"] = {
-            {"bennasson","2119303"}, {"oxIade","77802954"}, {"y3cc","16997192"},
-        },
-    },
-    ["A+"] = {
-        ["GK"] = {
-            {"danieIfly","494397074"},
-        },
-        ["DEF"] = {
-            {"5pnf","992446378"}, {"Rodrxygoo","1881077728"},
-        },
-        ["MID"] = {
-            {"barbkoumpo","679815091"}, {"CoolBoyFromGod","71430859"}, {"wizente","521142485"},
-        },
-        ["FWD"] = {
-            {"alvarrenz","530399970"}, {"donmiago","16952631"}, {"suzukicIub","284702526"},
-        },
-        [""] = {
-            {"lopezcchi","272710461"},
-        },
-    },
-    ["A"] = {
-        ["GK"] = {
-            {"aaIper","881715846"}, {"andryypah","863367185"}, {"fazaldo","3087573928"},
-            {"josh85940","10143424"}, {"kenstegen","3238005970"}, {"wolokru","138608158"},
-        },
-        ["DEF"] = {
-            {"bogati95","30183975"}, {"cannxn","21939472"}, {"coryesta","47214331"},
-            {"diinerooo","39767232"}, {"guzuwan","139852301"}, {"hatakefenomeno","23366350"},
-            {"lillax2","100762624"}, {"Maluzur","2048704470"}, {"princessmohid","387057028"},
-            {"thixgo","98261647"}, {"thznderr","485150277"}, {"varane88743","49738208"},
-            {"zxanos","1211532328"},
-        },
-        ["MID"] = {
-            {"bestplayerinprs","89333907"}, {"brvnofalcon","74085892"}, {"FeliipeeF","191254588"},
-            {"geet121","161749386"}, {"holo","20465410"}, {"hyperekez","101867050"},
-            {"itsabooktew1","6191224390"}, {"Iuqzz","355407455"}, {"PigeonGod","54436764"},
-            {"PLAATINI","762668671"}, {"seyokani","272778962"}, {"spillable","161462222"},
-            {"talenttt","3947916"}, {"tsukitosuppon","240914790"}, {"wanvh","373447102"},
-            {"youngvampleo","909268693"}, {"yourstrulypay","5790387747"},
-        },
-        ["FWD"] = {
-            {"BaIeonic","185462239"}, {"eva1uated","34209320"}, {"flewxor","32112198"},
-            {"kadirfenomeno","1152659627"}, {"Misjudgee","682389939"},
-        },
-        [""] = {
-            {"FeIiipeeF","4421090442"}, {"hannahwells","40896160"}, {"IkerElite","61868734"},
-            {"Iopezcchi","11061310008"}, {"rnesmer","1670247"}, {"vanoista","3140954626"},
-        },
-    },
-    ["A-"] = {
-        ["GK"] = {
-            {"deadbydawnnnnnnnnnnn","7861989052"}, {"neta14251","2347258188"},
-        },
-        ["DEF"] = {
-            {"ait_g","1823727786"}, {"jogaboonito","44814684"}, {"kot66x","60505242"},
-            {"mostafa352","35662645"}, {"mvrrzk","263753523"}, {"paintbully","61178069"},
-            {"pembeIe","50828594"}, {"snowkidrocket","173193370"}, {"synccia","1081031540"},
-            {"wernahh","72604608"},
-        },
-        ["MID"] = {
-            {"holhancruyff","65535707"}, {"puyafon","516195011"}, {"sydneymerzzy","289111778"},
-        },
-        ["FWD"] = {
-            {"84077a2762","350363900"}, {"ipxord","2008067812"}, {"pIaatini","2065499994"},
-            {"spiIIable","92961430"}, {"xAsura_99","75098608"},
-        },
-        [""] = {
-            {"Pavleovic","696432304"}, {"soleoxys","1138473230"},
-        },
-    },
-    ["B+"] = {
-        ["DEF"] = {
-            {"ct3nth","585441220"}, {"exskravagant","37327842"}, {"joash1","47368856"},
-            {"markez1222","171868925"}, {"mathct17","845312395"}, {"mvrata","199263167"},
-            {"rmurzi","1433314655"}, {"savic571","1113171522"},
-        },
-        ["MID"] = {
-            {"deIIanos","1204609210"}, {"oleksnajp","76801232"}, {"olliefenomeno","547558338"},
-            {"SupaaAmazing","43238014"}, {"xslazuri","23015368"}, {"YerysStorm","1043165671"},
-        },
-        ["FWD"] = {
-            {"caltiku","2215264778"}, {"dylz571","4059967015"}, {"kruzaro","124685504"},
-            {"sorcererrrrrrrrrrr","156035668"}, {"souIarez","247665870"}, {"turkishkingvon","3067547614"},
-        },
-        [""] = {
-            {"MaanuuMineGirl","365693826"}, {"recrystallize","284982279"},
-        },
-    },
-    ["B"] = {
-        ["GK"] = {
-            {"Acizyoh","3471285288"}, {"bushik2025","4265874209"}, {"classona","2777495285"},
-            {"egginhoo","41840059"}, {"fairtachi","1876783115"}, {"hooyobeater","89771747"},
-            {"Iisandroo","3695815957"}, {"ouunas","1150417329"}, {"playoffstroopz","510689632"},
-            {"seaIita","123534659"}, {"techniccal","2253393191"}, {"veiIao","1174549599"},
-        },
-        ["DEF"] = {
-            {"abduIito","532476742"}, {"actikek","591375591"}, {"aerorvah","124984116"},
-            {"Agronomo8901","340295276"}, {"aIIstarsal","2802600589"}, {"alexxwrId","421881070"},
-            {"alyxdxx","527441601"}, {"arauxho","185466329"}, {"baIjeeet","61670153"},
-            {"chrzmo","93163230"}, {"d3seried","402480455"}, {"Direzy3K","651635911"},
-            {"disaa091","3096361280"}, {"Doctcrr","455327290"}, {"Donpolluzz","1500234495"},
-            {"DUCTIAC","1508895940"}, {"ecclusion","47216400"}, {"edvzar","229382886"},
-            {"efekkt","525665277"}, {"ellliottf","462094976"}, {"fuujimaru","1906529"},
-            {"girattiina","7491239"}, {"graduationbear5","1441666450"}, {"hesjonnytw_n","46195281"},
-            {"iIyam0nesy","51948518"}, {"ins2k","605183246"}, {"j5rdi","13140154"},
-            {"jaIennb","64036049"}, {"Jaxiferr","324464"}, {"jewnaIdo","192648561"},
-            {"jpipua","20048654"}, {"kelmi10x","1506263075"}, {"Khyor","293247588"},
-            {"kumali444","1058552373"}, {"Lejzard","16980159"}, {"luzifur","19094330"},
-            {"megutrap","1193605445"}, {"mendyfenomeno","1820541405"}, {"MlodyZielu","4193839500"},
-            {"MostHatedRef","38457451"}, {"n5ves","1262208074"}, {"ninjisso","97276240"},
-            {"njarco","202638421"}, {"poIo_g6","60727270"}, {"pret_oncio","263158499"},
-            {"R_Marquez4","63251985"}, {"roblox_user_1054819389","1054819389"}, {"sIayeerrr","325711420"},
-            {"sincerelyjays","56833043"}, {"Southparkccartman","921342624"}, {"t0fIan","535547469"},
-            {"tevvXI","26225177"}, {"TheMinecrafter2005","59819345"}, {"Tsugihaagu","100546839"},
-            {"twistza","84602843"}, {"tylrzo","246985263"}, {"unicorncartiboy67","2736222920"},
-            {"wreckz00","75302955"}, {"Xeeted","41563134"}, {"yattorei","3510065312"},
-        },
-        ["MID"] = {
-            {"abdullahtaha","122996756"}, {"aboutr3ka","140113157"}, {"aklivev","1506670"},
-            {"b9gss","806664603"}, {"BinVokrium","1213113753"}, {"deishira","1963733388"},
-            {"DeluxeBandz","593100983"}, {"dukedennis9205","382106599"}, {"dvnny1","1368803325"},
-            {"eepyfelinor","1566586793"}, {"fexzema","121634350"}, {"FinalSeasonEren","36226443"},
-            {"frimpvng","1784079664"}, {"haIessi","24130033"}, {"hiruhikoo","333331099"},
-            {"i_Sieg","150126399"}, {"k8xza","327272475"}, {"koroshuffle","1610716631"},
-            {"Kubenso","38973287"}, {"lIaavish","14113470"}, {"mahamood1","2226202447"},
-            {"MaIouda","479617705"}, {"maxnxldo","293734642"}, {"maxproflt","89940126"},
-            {"Mazadonha","1403114960"}, {"mazasaku","56055373"}, {"Mellefy","37929006"},
-            {"Mizirla","144077643"}, {"nepzos","2746834709"}, {"OssieNomae","13264355"},
-            {"pistonracer95","225314503"}, {"reIajao","163040652"}, {"rijkkq","433723900"},
-            {"RoIanheimer","324615465"}, {"rube_vn","84333690"}, {"s4nchez","78126395"},
-            {"sequ8741","1293970762"}, {"shihouuin","1331159534"}, {"syIvasco","232003366"},
-            {"tadveo","413957321"}, {"teozua","164847952"}, {"trulzoNR1","64969865"},
-            {"ttheek","51067999"}, {"uzumak6i","343620256"}, {"vaampz00","3969479946"},
-            {"vettehawqz","295970191"}, {"vexzema","508865433"}, {"vuressi","424357786"},
-            {"xenoirss","1073148459"}, {"your2slowbrev","2274256972"}, {"zentrycal","285437762"},
-            {"zswarr","208610488"}, {"zulstyy","227918140"}, {"zzTIKITAKAc","1877748980"},
-        },
-        ["FWD"] = {
-            {"3wqm","310124427"}, {"9m9b9","821613944"}, {"arsenxiks","1119578353"},
-            {"awaysera","108921612"}, {"brothermanbill4","330006033"}, {"cliqovic","46540974"},
-            {"cornziii","111729984"}, {"Daramyy","139175178"}, {"Dismalbeni","429320160"},
-            {"div1lacazette","336738828"}, {"ex_gunx","1228733218"}, {"exvione","329596309"},
-            {"ietsunaa","29571711"}, {"jeokeres","1456619123"}, {"kaanesta","1940828292"},
-            {"kuwdai","125413287"}, {"lewanvoltski","88422760"}, {"marlosic","43162112"},
-            {"OsterwoIde","257645277"}, {"Overr_Rated","25348573"}, {"PortgasDAccen","24506773"},
-            {"probatikan35","111130527"}, {"Ronalduurr","29491076"}, {"THEGRUSHER202386","2530542985"},
-            {"woxicf","2413464856"}, {"yazive","1258278144"}, {"Ziomowskii","39440702"},
-            {"Zorukiri","3490029494"},
-        },
-        [""] = {
-            {"4Maxino","269146688"}, {"aamerison","136695315"}, {"abatezua","310820147"},
-            {"AbsalomAbstract","182225982"}, {"aeroware","7732009"}, {"aerzova","394330613"},
-            {"arkeltz","506340292"}, {"Aspectiex","333838520"}, {"b5angs","1557956212"},
-            {"b6Ilhog","360710463"}, {"BaIaur","238875519"}, {"baIenzi","355865099"},
-            {"batmanguy432","41155226"}, {"blockblazer","8079"}, {"box2boxcm","3308414827"},
-            {"boywhoplayedtheharp","205214435"}, {"casabIancos","1216759533"}, {"chillthrillzbroxd","2357628292"},
-            {"chimoc846","714064102"}, {"clxnzo95","66609671"}, {"cqfwbnkr","91649386"},
-            {"CW_8","1099200747"}, {"DarkKnight_2231","1811980220"}, {"dexln","1362265087"},
-            {"dh2008","388406"}, {"doomsekkau","62871757"}, {"dreamgirlwaIIahi","1058603701"},
-            {"ecIues","412561638"}, {"F4ear1ess","862674362"}, {"fathercovats","541401079"},
-            {"FireDarkNinja123","93150295"}, {"foreverandai","27748512"}, {"frubit","301965072"},
-            {"fujisukii","3381107955"}, {"Gentusso","604796559"}, {"goatnaldo","309641652"},
-            {"guitovsky","133316806"}, {"hozla","23244172"}, {"hundredhazes","97310600"},
-            {"HunterGisi","34211010"}, {"I4zua","2594831258"}, {"idonthaveaname001001","1627077605"},
-            {"Iexuc","78823976"}, {"ii_richcoolkid","1588283204"}, {"Iockinn","1487862562"},
-            {"Iou_is","769297349"}, {"Iowskii","453175021"}, {"ivejikara","2368220213"},
-            {"jasowskii","535047567"}, {"juandsthree","1642229018"}, {"kaligoI","519225666"},
-            {"kevuyay","53469055"}, {"kwayable","34448274"}, {"Kyuvla","362753577"},
-            {"MAXVOLTAGEEEEE","3028475765"}, {"Medorya1000","1200682726"}, {"mrkeeps33","317332958"},
-            {"naxe86","158968194"}, {"nordjacky","58330570"}, {"NYANKEB","213479569"},
-            {"Omaraxoo","137188157"}, {"osshupureya","558000537"}, {"pachowilian","89860553"},
-            {"Phaazd","112674648"}, {"polishprincematisol","365251837"}, {"prodbysavo","2417281821"},
-            {"redable7","3394026886"}, {"regIorify","268384411"}, {"repsuro","156833895"},
-            {"seirosso","4011508825"}, {"shyne2202","92482487"}, {"skagtrendy","220456332"},
-            {"socitay","5199509"}, {"spiritfalI","212589788"}, {"SportCenterMain","1563441066"},
-            {"srthuurr","4616215563"}, {"sydueli","98534198"}, {"szller","61108651"},
-            {"termatioo","523627308"}, {"thomymonopoly","183384743"}, {"tysovicc","266820256"},
-            {"v4quez","3517293155"}, {"vt1e","938459266"}, {"vvw7y","4779713711"},
-            {"Vynvi","133334164"}, {"wvyvw","7279154"}, {"xFixLeox","2594033728"},
-            {"Xinigiri","19457663"}, {"y8ze","1287333585"}, {"yeezuscIub","182771042"},
-            {"Yexinano","381503053"}, {"yousef5767","69648350"}, {"yulesddeuchi","2835445348"},
-            {"zangetsuski","3410078"}, {"ze9_ryy","7649589428"}, {"zewrrle","1471690"},
-            {"zzhhbba","2205606027"},
-        },
-    },
-    ["B-"] = {
-        ["GK"] = {
-            {"aimannbv","252313289"}, {"armantinez","2615995724"}, {"cakelover58","50966085"},
-            {"CarveIa","2336969411"}, {"shimaidon","33095856"}, {"wowcash123","1318945589"},
-            {"Xyeqe","1040012457"}, {"y4chiho","1686574621"},
-        },
-        ["DEF"] = {
-            {"alexis70743","824224448"}, {"anasclamps","290203387"}, {"bananashuffleklae","679607726"},
-            {"calvadini","58045669"}, {"ELCHILENO_56789","1785234507"}, {"enturai","488627098"},
-            {"esoveIa","465889982"}, {"etzrnaI","246889842"}, {"Gattaccio88","617249032"},
-            {"guwap70","1700094250"}, {"impeccibIe","1184698213"}, {"intimidors","914273293"},
-            {"inzagqii","1430603413"}, {"jorgedani","89508705"}, {"kewpiemon","127633361"},
-            {"Kinxftw","1676591799"}, {"LunaIaaaaaaaaaaaaaaa","3294475455"}, {"mete7104","254746304"},
-            {"monki_lol","350978195"}, {"noobzivic","275622646"}, {"obafu","342115790"},
-            {"om_ena","109924985"}, {"puardiola","69953599"}, {"Runningjack7","373778346"},
-            {"sann8741","4719679007"}, {"smottii","439218621"}, {"sorcererrrrrrrrrr","649517415"},
-            {"stanvley","43580169"}, {"thunder65q","866467179"}, {"Thxmore","72816046"},
-            {"torezoi","85901387"}, {"tvyukishi","158175347"}, {"wahhthu","157822522"},
-            {"wqmh","418257196"}, {"yequz","1794239690"}, {"yezyoh","154861053"},
-            {"ypbd","418310680"},
-        },
-        ["MID"] = {
-            {"achvuo","647574866"}, {"ake9205","199968732"}, {"akumaki","47221537"},
-            {"C9eebee","3260568"}, {"cIassplayer","4727850550"}, {"flametom2","42026207"},
-            {"hawkxv","151310099"}, {"khusxnov","74285996"}, {"lewessi","34203044"},
-            {"nozaxio","2912819014"}, {"skjaer","298755103"}, {"trax22x","1362762640"},
-            {"uharryy","506695446"},
-        },
-        ["FWD"] = {
-            {"Jawad690","71165145"}, {"jewchenko","2938101088"}, {"KOBE_MODE","38460730"},
-            {"LuisSuarezHD","78742377"}, {"moreiras88","1797831551"}, {"vemoyra","25875814"},
-        },
-        [""] = {
-            {"destt_ro","73551924"}, {"huncka","745810765"}, {"melorxz","1443056032"},
-            {"SkibidiPookieDooks","36852955"}, {"zythencia","50974915"},
-        },
-    },
-    ["C+"] = {
-        ["GK"] = {
-            {"nojzibalt","4130250139"}, {"sonic2_k","1112957226"},
-        },
-        ["DEF"] = {
-            {"aci7d","150441004"}, {"augustine22922","1521724002"}, {"BlackMahrez","109744459"},
-            {"BlackNapaImHD","47855689"}, {"IIaavish","384030337"}, {"jewkeres","3005819767"},
-            {"LaPeaceeeeeeee","281308551"}, {"lyrissen","1921594049"}, {"newjjeansot5","1492752036"},
-            {"OurConsuls","122403829"},
-        },
-        ["MID"] = {
-            {"0liseh","2817696577"}, {"aouaar","85093470"}, {"dry2wet2","4793976011"},
-            {"lvan65q","165342882"}, {"metalzxs","1776868495"}, {"Remixowskii","106725058"},
-            {"screenezzi","1897833955"}, {"Sizohu","56052808"}, {"smartest010101010101","386838374"},
-            {"ss6ge","373405045"}, {"unnovic","1530542476"}, {"yazoah","1008745071"},
-            {"yxizfb7jfcrkzka3ntqs","148758678"},
-        },
-        ["FWD"] = {
-            {"bonfyz","105240067"}, {"gunmansai","2428132289"}, {"liban0250","134157081"},
-            {"playfuI00","403198729"}, {"raxz_y","3469034353"}, {"spidabobo","97850315"},
-        },
-        [""] = {
-            {"47SL_Party","1624022771"}, {"iIusionista","90677849"}, {"jayyfujisaka","1532861014"},
-            {"redsterest","546883702"}, {"slimboyfat5","198931041"}, {"zzonaeli","609973051"},
-        },
-    },
-    ["C"] = {
-        ["GK"] = {
-            {"brx2wet2","572228466"}, {"realaviyan","4030724581"}, {"wodifulbro","290102255"},
-        },
-        ["DEF"] = {
-            {"4_sd","16744283"}, {"6lubs","79426452"}, {"bemzuma","11310643"},
-            {"centerblacks","2008602662"}, {"chumbowamba","36320602"}, {"crashingstaars","300305715"},
-            {"Cruzelro","75981102"}, {"Djkembe_Mutumbo","307009253"}, {"dranktaIk","176282157"},
-            {"dreaamsmoneycanbuy","1211851907"}, {"eluunai","2213006482"}, {"ev4rn","1146608321"},
-            {"fearazaki","3957055468"}, {"I5axr","3592225707"}, {"ioxua","96528146"},
-            {"irineudosparanaue","543631910"}, {"Ithiliah","3156031704"}, {"jossinatra","146463086"},
-            {"karIsbakk","1878419184"}, {"killIIerr","895156141"}, {"kokxskii","92602984"},
-            {"lehoud","1174257129"}, {"lIlIllIllllIlII","474472571"}, {"mznnyy","70193945"},
-            {"s0I17","78809861"}, {"samxxz","23550277"}, {"sincerelyruds","81614918"},
-            {"Snip3rWeb","2563164612"}, {"Verkerz","514217001"}, {"wazhay","97384048"},
-        },
-        ["MID"] = {
-            {"3jsky","17896811"}, {"3xhor","2315115500"}, {"aboodietake6","1641490681"},
-            {"akrr18241","1046923048"}, {"angelaaItonen","469644291"}, {"ardatouchdown","3812992451"},
-            {"aurechi","198780750"}, {"bernardo1212","71165702"}, {"eternaIjoe","7431953058"},
-            {"fudges_s","1458749962"}, {"h5zard","269605147"}, {"immoniit","31026162"},
-            {"keirrdes","1741310292"}, {"ketzaki","334150621"}, {"kymenezz","1195893909"},
-            {"lsmiAli","432746377"}, {"maxijnders","573308550"}, {"n8e","663725"},
-            {"poutsiu","146932952"}, {"TempoController","70006428"}, {"VictoryFairyKarina","712740108"},
-            {"VlahoIic","79271677"}, {"vukazii","1509965672"}, {"y6yq","5536506360"},
-        },
-        ["FWD"] = {
-            {"7ornaldo","1903499785"}, {"hazuBSmith","12137884"}, {"KakaViBritannia","155194139"},
-            {"keIechii","3052214939"}, {"maguuyuki","4267044864"}, {"neonbIeuu","29575963"},
-            {"newworIdking","198436183"}, {"quincyprome","3213686249"}, {"Robbennn","32703739"},
-            {"soakje","153593634"}, {"valkjaer","36260853"}, {"xrinhoo","1198101302"},
-        },
-        [""] = {
-            {"03sdw","2846920904"}, {"0Domo1","89569790"}, {"45wakes","1916445776"},
-            {"47byx","2594267462"}, {"4Iuca","149837620"}, {"7KOZUI","523412195"},
-            {"7rxckk","180053970"}, {"9ab_d","120887100"}, {"a_963","506236503"},
-            {"adz6no","2798331827"}, {"agueIo","501238591"}, {"ahttuso","596543819"},
-            {"Alanzokas","684167107"}, {"AmoKenechi","1450158409"}, {"apitsinatra","529576092"},
-            {"arovuz","111832472"}, {"arthurnaIta","81909299"}, {"aw0ncy","5212097993"},
-            {"awakenaldo","739579129"}, {"babaIunde","386785457"}, {"Barrierzs","1192195598"},
-            {"BloodyBerin","358943978"}, {"BRQUV","36189923"}, {"bruno2311","167432597"},
-            {"bryynzoh","318151538"}, {"CaliOnTheRun","2862509961"}, {"Cam10042003","181980607"},
-            {"Camzzfr","2562543478"}, {"canceIoo","762928460"}, {"cartiIIage","1982139535"},
-            {"cCcCcRonaldocCcCc","489989899"}, {"ccssd","58356761"}, {"CHRIS1TTYT","1982706243"},
-            {"chroones","7143429746"}, {"clement6263","847969002"}, {"Cliqesired","159413423"},
-            {"coeiio65","73063274"}, {"costerani","813547808"}, {"CoxaDoidoFiuFiu","635292343"},
-            {"cubarsii","65976462"}, {"cyntheses","250398209"}, {"Danyadubh","574010852"},
-            {"davzua","4993483585"}, {"dawixvv","503387359"}, {"deuIofeuz","16898061"},
-            {"deuusoo","130182593"}, {"Dimessiez","1966633909"}, {"DivineVarious","115494415"},
-            {"domukas7","37123470"}, {"drowsyfelinor","83451472"}, {"EasyMoneyyySniperr","306662340"},
-            {"edsonsheIby","661536304"}, {"ElSalVador8978","3213752727"}, {"emir7977","125328076"},
-            {"empaeus","88977873"}, {"endlzno","992333209"}, {"fadenextdoor","3099463219"},
-            {"fferrarez","104144813"}, {"frankrioh","359919651"}, {"freezedseg","216692301"},
-            {"frogborninhell","1811803227"}, {"frutius","33298064"}, {"fuIlkrug","122420476"},
-            {"GaiaSK","128984854"}, {"Georgzaldo","222422389"}, {"gogopowerrangers447","22657998"},
-            {"gustavolarp","2868126826"}, {"hozaniii","412484203"}, {"hugonaIta","928660313"},
-            {"hugosxnchezz","348002908"}, {"HxrvingIoxzano","578683563"}, {"hzssan","123015542"},
-            {"iacf","325534470"}, {"Iawestt22","2247284315"}, {"Ieafarr","1800834754"},
-            {"ifBool","31291308"}, {"Iiltjayfan","3824129967"}, {"iLegendZico","83335404"},
-            {"Ioqawa","1066066514"}, {"isaac04br","79227465"}, {"Iuxlai","132221965"},
-            {"Iyvmic","1653674056"}, {"J_eff666","177581484"}, {"jamescobblepot","5563728430"},
-            {"jeuplier","42872"}, {"Jitslay","168097888"}, {"Jonasmago","77410028"},
-            {"Justii_n","955581320"}, {"Kaanyyz","847149648"}, {"kaguya083","139612909"},
-            {"kalirai","34004551"}, {"kenzdeunico","565138691"}, {"kinqsoI","678001938"},
-            {"klarezo","2326557703"}, {"KotTV2005","205822682"}, {"kriswoman234","953619559"},
-            {"kruijo","4163475757"}, {"kurdhaci","917084610"}, {"kyeriha","2898469109"},
-            {"lavanderia_yt","1286579348"}, {"LEEEUUHM","85775352"}, {"legalstrain","45017489"},
-            {"lerphi","592709607"}, {"lifetimedesire","1286374437"}, {"liokujin","85140554"},
-            {"lizaardu","1629600317"}, {"ltfeelsnice","677745361"}, {"lucasdibling","1986877718"},
-            {"LuqFiore","77300778"}, {"Mahlish","1478024697"}, {"manguy88","9748533"},
-            {"maqui133","134993022"}, {"marlosicX","1746505191"}, {"marqhisio","120112809"},
-            {"matderossi","1327856654"}, {"MegXI","153707361"}, {"michiestaa","151314629"},
-            {"MiyabiHoshimiFanboy","345420412"}, {"moboy177","50690891"}, {"Monopolyilter","177212133"},
-            {"Morjat1951","73963059"}, {"mugicannn","204405058"}, {"MxIongo","1565877545"},
-            {"n7shu","452817166"}, {"naijaflair","508025157"}, {"ndjoeka","50440690"},
-            {"neobarionz3","1935096837"}, {"Night_T4E","172186501"}, {"nikdinii","495213543"},
-            {"noitenalta","480727105"}, {"ogb2","367929587"}, {"onnike123","44915317"},
-            {"otoni","56621311"}, {"pareyz","118136575"}, {"peaktsu","2005782709"},
-            {"PhantomExplainer","2594128948"}, {"poIoyasi","530368122"}, {"prospectelement","85037965"},
-            {"pxdrisk","673493291"}, {"PYROSHADOWGAMER","378999307"}, {"R0S33i","102664570"},
-            {"raycajuu","2206071151"}, {"raystracks","4073882864"}, {"Rimaechu","53814266"},
-            {"rumbIefish","1641263221"}, {"ryarzi","414581999"}, {"ryaxli","424367359"},
-            {"saanqo","537133110"}, {"SAVlNU","2686961791"}, {"seguzi","102645897"},
-            {"siIveerr","1136226145"}, {"SourceKey","1609114260"}, {"SteyetNouzen","1110896348"},
-            {"swusle","6011737086"}, {"szusaro","506074085"}, {"szzymanski","4325614106"},
-            {"ThePurpIeAki","837617"}, {"todosenju","589762933"}, {"TonnStack","1107174388"},
-            {"Tr_ssard","322527754"}, {"turhanyuuuu","2064983393"}, {"untuzo","153709022"},
-            {"vaatsen","2251756522"}, {"vandebeek_6","584714155"}, {"vekftc","504325311"},
-            {"vellisoccerkid","159910682"}, {"VhesLand1","2043600104"}, {"VICTORALMEIDADOSBR","563458459"},
-            {"viskhii","2822099630"}, {"VRFINDIA","2966870860"}, {"vtknmelo","325015357"},
-            {"vuzerio","653513554"}, {"vytreal","2349144547"}, {"whereustayatoblock","1122618938"},
-            {"Wiktorrski","1633405359"}, {"xa_mes","63687941"}, {"xonork","2010829456"},
-            {"yarjtxru3ktlelrwkmqp","298372950"}, {"Yedelaieeee","1079107428"}, {"ZenoIogist","3127524694"},
-            {"zmitrovicc","1136192880"}, {"Zortexic","14572490"},
-        },
-    },
-    ["C-"] = {
-        ["GK"] = {
-            {"kyozijn","1495142108"}, {"Xyrrxx","1911540882"},
-        },
-        ["DEF"] = {
-            {"angles721s","4086889157"}, {"cakzello","1808261579"}, {"desailIly","576820923"},
-            {"entbuys","2271770952"}, {"giodearrascaeta","38362107"}, {"House77O","84992285"},
-            {"lifetimewishh","547746570"}, {"mirac7104","1215518785"}, {"motekzi","855537995"},
-            {"Mvnsif","4166174222"}, {"NewPlayer223","82794656"}, {"RayenITAMaster","342202706"},
-            {"ryley30010","923575121"}, {"Zakrzok","41910932"},
-        },
-        ["MID"] = {
-            {"BobDaBuilderYessir","3903807412"}, {"Bruno_08","124215016"}, {"farisone","97840529"},
-            {"golokonte","394354178"}, {"Ieipzig","942124230"}, {"Impppuuu","473419957"},
-            {"khoyogami","1610716033"}, {"Kluisback","1237839128"}, {"krmrsq","1165069635"},
-            {"kwaniiy","1115719345"}, {"nnanoqe","2537904424"}, {"pvsane","8200269226"},
-            {"tzrrix","462901246"}, {"youngvampmikey","143213640"},
-        },
-        ["FWD"] = {
-            {"7ugby","25407884"}, {"AlpFew","4706449351"}, {"apostoIossss","59300855"},
-            {"jriotzzz","742966016"}, {"RolonilsonShow","2760920360"}, {"staacka","1851577802"},
-        },
-        [""] = {
-            {"01001011101010101","503619891"}, {"Aikoji7","404847734"}, {"BlancInMotion","1729111197"},
-            {"cleanbaII","5501718073"}, {"ednserb","43610278"}, {"jordezzii","912941313"},
-            {"kyrell619","261033930"}, {"mvartinez","1996105554"}, {"naivoooo","62913412"},
-            {"Nessuares","2012455792"}, {"phen5m","73059356"}, {"reji6067","1629824192"},
-            {"rrvanIoo","4145800467"}, {"soIeeeed","1889796004"}, {"themightyjesse","143599840"},
-            {"TimbertoMora","3577392980"}, {"unzbIe","92610216"},
-        },
-    },
-    ["D"] = {
-        ["GK"] = {
-            {"alpifx","681563710"}, {"spazmaa","1283045410"},
-        },
-        ["DEF"] = {
-            {"17aIf","956639249"}, {"cavocic","467907689"}, {"donzaIez","185355152"},
-            {"fvzaro","3418598961"}, {"hitsugaya02","856260974"}, {"jkuz00","1606484119"},
-            {"jsIarsen","43795851"}, {"Kyushinada","487835175"}, {"Lxcko","620096531"},
-            {"meIoshira","1449259057"}, {"obashiken","3335514128"}, {"Rafo_ux","1521429053"},
-            {"srhguirassy","1499064300"}, {"SuperMunich","34131848"}, {"yamayamayamayamaaaaa","2000142932"},
-            {"yandiamondee","2783639928"}, {"YARAMAZLAR38","748342097"}, {"zirethiaa","1325115316"},
-        },
-        ["MID"] = {
-            {"11gaago","267569313"}, {"aIezive","567893644"}, {"alexkqnz","1233558151"},
-            {"axeetra","770217586"}, {"benja01020304050607","3967902107"}, {"C0MPP","1754200936"},
-            {"connvr1","2468330551"}, {"cs6h","516649961"}, {"drxmifyy","1734826392"},
-            {"ed1tors","557971819"}, {"enkideu","1691864635"}, {"fyzaaki","1218356226"},
-            {"Gedsonabim83","2671438596"}, {"gurrincha","146050755"}, {"joszello","178911095"},
-            {"lifetimerest","483405334"}, {"Loop8181","567987650"}, {"marszeIo","828343929"},
-            {"Mendikip","840513156"}, {"miiyashiro","4849475424"}, {"MrArdoth","1155105905"},
-            {"Nazotiy","822780870"}, {"phvrax","347943317"}, {"plaetini","1396395266"},
-            {"r6nard","454754499"}, {"rolafy","1085534540"}, {"sauccerez","1819275802"},
-            {"savojrr","1188870149"}, {"schneiderIin","2324393160"}, {"SieIawa","271820643"},
-            {"SrPotatoYT200","225292595"}, {"talk2themoney","1083795667"}, {"vlusto","1085097033"},
-            {"wezyri","1891971778"}, {"whzndo","4804738691"}, {"zarnessxechi","261751238"},
-            {"zedakimi","752621322"}, {"zvzvzvzvzvzvzvzvvvzv","3631206926"},
-        },
-        ["FWD"] = {
-            {"3upariu","85644690"}, {"9lNE5","412627071"}, {"aoxyyr","1928090697"},
-            {"guto65","335600768"}, {"inv9z","3102766547"}, {"kaizuuls","1713174078"},
-            {"nebozus","656596032"}, {"overscaIed","76462572"}, {"piIenzi","6065540419"},
-            {"worrde","466800320"},
-        },
-        [""] = {
-            {"1CrudZ","1133525348"}, {"2_T3","962341015"}, {"44bobz","1018405510"},
-            {"48jeffrey","145380364"}, {"8anez","1181436284"}, {"Abdallahnazm8","1142994438"},
-            {"Arthur56861712","2463122765"}, {"Asahiicus","3635109226"}, {"asap_yuri","376327768"},
-            {"baatshuayi","469428504"}, {"bananashufflesleek","527550683"}, {"bg45","1423683"},
-            {"Brupablo23","738427965"}, {"centarez","588130996"}, {"chrrisv","2040094986"},
-            {"consynz","142884456"}, {"crodieflow","1282707310"}, {"ddexvus","5501415769"},
-            {"deIajao","2666708596"}, {"duckperdue","128690115"}, {"entracting","828087769"},
-            {"ethanisloganfriend12","1562681194"}, {"Felipe0575","227931273"}, {"fiazvahh","4718583855"},
-            {"flowvezi","7143239445"}, {"foodboy56787","1521771089"}, {"foreverneyjr","860836080"},
-            {"fvnedar","5531841173"}, {"gonichiw","1387665563"}, {"gvlaso","4644312658"},
-            {"Gvsthavo","3723875574"}, {"HawkSix","9419268"}, {"Ieov7y","3294078764"},
-            {"ilIusionhills","13117348"}, {"iniszns","1420095110"}, {"Iop5nn","4929034446"},
-            {"ItsJust2Real","1282883188"}, {"jujuondabeatya","510772470"}, {"kefazu","1042012279"},
-            {"kevnaIdo","2632356406"}, {"kvy1146","4281336345"}, {"LakeZoone","4091833284"},
-            {"leathaldarxness","620152115"}, {"LebronJames24y","197739900"}, {"lentharium","1242625116"},
-            {"lndianSuperman","1216943649"}, {"Lsarfo211","980352362"}, {"maacharel","4983548150"},
-            {"Mathzxcxz","4298758141"}, {"mendzukic","2929086"}, {"MinskyUnderground","2928749475"},
-            {"mvlldini","2823216106"}, {"naruto_uzumaki1al","1564163084"}, {"nemyar","1136107"},
-            {"nokzq_xv","774347323"}, {"NovemberrRa1n","1520487926"}, {"nSussuz","1455475786"},
-            {"offgingeh","294045601"}, {"oluwatwemba","3319481782"}, {"pahtriq","108214891"},
-            {"papelforcesxd","1746312569"}, {"playoffschron","1722055455"}, {"pruj","241565075"},
-            {"QXANYY","3573935539"}, {"R3scerns","2792465500"}, {"raviotty","1449125453"},
-            {"revicts","7578758401"}, {"rmuIah","2512816955"}, {"Robby2skilled","144262552"},
-            {"rushyy0001","1763919427"}, {"s93o","610360437"}, {"ScarySqS","1208591647"},
-            {"sclaaper","5454147427"}, {"sper4nzaa","2522107885"}, {"spomiyasu","902603595"},
-            {"tottxii","1885846702"}, {"tututucaca1","319200585"}, {"visqey","5342173743"},
-            {"Vnaxooo","1122998976"}, {"vyceXIX","5056334711"}, {"xzuryphain","4605656655"},
-            {"youngvampfraag","1273389"}, {"zenndoy","1789981715"}, {"zestallas","273546366"},
-            {"zjv_e","1559198003"},
-        },
-    },
-    [""] = {
-        ["GK"] = {
-            {"axhyasudhyxav","1945306926"}, {"forzabuffon","453668650"}, {"tabaaao","1855754675"},
-            {"y8i4j","563422725"}, {"Yimazaki","25266462"},
-        },
-        ["DEF"] = {
-            {"AS4V1N","273676731"}, {"iDylPickle","49277762"}, {"inzakaramazov","311979021"},
-            {"ledasher","10601335"}, {"lowpingforwhat","291567578"}, {"Optifying","1063571"},
-            {"regiuesta","92591303"}, {"Skull44x","76239825"},
-        },
-        ["MID"] = {
-            {"deashui","3268613134"}, {"hexdini","759356460"}, {"kazpaaaa","1830142"},
-            {"mankro2xFMVPkl2","737487"}, {"pvgba","64466552"}, {"sebvou","2200358855"},
-            {"setaIon","96752133"}, {"witch00007001","498361634"},
-        },
-        ["FWD"] = {
-            {"Lusiimus","1517556111"}, {"XxNeyionXx","1265872772"},
-        },
-        [""] = {
-            {"7gustavoo","2961222040"}, {"Aiskete","2263026401"}, {"alphzai","111393980"},
-            {"AmorcitoGab","3659166611"}, {"andebruyne","1179977496"}, {"auziral","5674659534"},
-            {"baarcola","1212728820"}, {"Bacaira","1720580134"}, {"beroovic","944869997"},
-            {"bo3u","536342083"}, {"bobodadogo","44158894"}, {"boyurvhin","1321219248"},
-            {"bsenzema","1288203034"}, {"bvunou","4975470462"}, {"Cagnome","5717675456"},
-            {"CalDaDragon","2515459521"}, {"caleestics","453671133"}, {"casawoya","3371351539"},
-            {"chaamarcelo","486282143"}, {"chzrkii","106371629"}, {"cinzavyn","1112571059"},
-            {"clxdz04","7830402555"}, {"crztical","1667723757"}, {"defjester21","2123839"},
-            {"dovlier","2879022165"}, {"Elixyr","9150617"}, {"erazeigh","793350591"},
-            {"esasa3434","234562436"}, {"fcII77","2875221673"}, {"Fiberishh","1484860466"},
-            {"Fracroatia","43926708"}, {"GarganzoIIi","1741934039"}, {"goatyrell","28415998"},
-            {"goldmasteer467","1684608510"}, {"Guncius","140084311"}, {"ironfeast891","84090937"},
-            {"Jatvoh","2570796337"}, {"Jemel_W","178899174"}, {"jetsukam","1742930687"},
-            {"jordezziii","9988407331"}, {"kapshr","192845947"}, {"Kezzazr","362617752"},
-            {"kissIaand","469496306"}, {"kkoundee","556314645"}, {"klyreqq","74782071"},
-            {"kvstass","2327835245"}, {"lifetimeseek","524646791"}, {"lockwoven","1935394694"},
-            {"loedoug","541775459"}, {"lucaaaszl","3137560372"}, {"M1ro486","3925556494"},
-            {"maatthaus","3251873808"}, {"Mario_Snow","53362353"}, {"marzian241","1713516795"},
-            {"mbavppe","1508685451"}, {"MiguelCalebeGamer202","1483305422"}, {"mosquitomosquitoo","3053440004"},
-            {"neverlikeothers","583081038"}, {"o_Floor","313815619"}, {"ocelowski","352422025"},
-            {"parastasis","7676386044"}, {"passsionfruiit","2673130717"}, {"patrqk","430028290"},
-            {"Pepxovic","5175946335"}, {"phevant","5373096913"}, {"qasuuna","1297746149"},
-            {"qertyasdsa6","4745169510"}, {"Rolanheimer","7018384341"}, {"seaIito","3833932171"},
-            {"seeba74","450781572"}, {"Sirmonsee","2575232002"}, {"skyresii","2330448440"},
-            {"Tan_un","2428946684"}, {"tchouwameni","4111247156"}, {"tetsukam","3720048947"},
-            {"tuxx","522561"}, {"ukuzy","2030388540"}, {"usern9w","3834805367"},
-            {"v3Ides","3810866"}, {"wutford","182006497"}, {"XIBenXI","1362479694"},
-            {"xq6jr","10150197241"}, {"Yuqqei","4496263272"}, {"z0fun","343040781"},
-            {"z3ussjr","1911647021"}, {"zlaynop","1164496328"},
-        },
-    },
-}
--- <<< PRS_PLAYERS_DATA
--- Lista PRS (prstracker.gg): filtro por classe/posicao + seletor que carrega o preview do Char Skin.
--- O dropdown "SkinPRSPlayer" mostra 12 jogadores por pagina; escolher um preenche o campo
--- "Nome do jogador" e dispara Skin.previewName (Skin.resolve aceita o username do PRS porque
--- e o mesmo da conta Roblox, entao GetUserIdFromNameAsync acha o id).
-local PRS_VIEW = {
-    cls = "*",
-    pos = "*",
-    query = "",
-    page = 1,
-    pageSize = 12,
-    all = {},
-    labels = {},
-    suppress = false,
-    classOrder = { "X", "S+", "S", "S-", "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D", "" },
-    posOrder = { "GK", "DEF", "MID", "FWD", "" },
-}
-function PRS_VIEW.refresh()
-    local dd = Options.SkinPRSPlayer
-    if not dd or not dd.ctrl then
-        return
-    end
-    -- muta a MESMA tabela que o Card:Dropdown guardou como items (default e lista aberta usam essa ref)
-    local items = dd.Values
-    for i = #items, 1, -1 do
-        items[i] = nil
-    end
-    PRS_VIEW.labels = {}
-    local total = #PRS_VIEW.all
-    local pages = math.max(1, math.ceil(total / PRS_VIEW.pageSize))
-    PRS_VIEW.page = math.clamp(PRS_VIEW.page, 1, pages)
-    if total == 0 then
-        items[1] = "(nenhum jogador neste filtro)"
-    else
-        local first = (PRS_VIEW.page - 1) * PRS_VIEW.pageSize + 1
-        for i = first, math.min(first + PRS_VIEW.pageSize - 1, total) do
-            local e = PRS_VIEW.all[i]
-            local label = e.name .. "  [" .. ((e.cls ~= "" and e.cls) or "SC") .. " " .. ((e.pos ~= "" and e.pos) or "--") .. "]"
-            items[#items + 1] = label
-            PRS_VIEW.labels[label] = e
-        end
-    end
-    -- ctrl:Set ignora quando o indice ja e 1; zera o indice pra forcar o texto do campo a atualizar
-    PRS_VIEW.suppress = true
-    dd.ctrl.index = 0
-    pcall(function() dd.ctrl:Set(1) end)
-    PRS_VIEW.suppress = false
-end
-function PRS_VIEW.build()
-    local out = {}
-    local q = tostring(PRS_VIEW.query or ""):lower():match("^%s*(.-)%s*$")
-    local qId = q:match("^%d+$") and q or nil
-    for _, c in ipairs(PRS_VIEW.classOrder) do
-        if PRS_VIEW.cls == "*" or PRS_VIEW.cls == c then
-            local byPos = PRS_PLAYERS[c]
-            if byPos then
-                for _, p in ipairs(PRS_VIEW.posOrder) do
-                    if PRS_VIEW.pos == "*" or PRS_VIEW.pos == p then
-                        for _, row in ipairs(byPos[p] or {}) do
-                            local name, id = row[1], row[2]
-                            if q == "" or name:lower():find(q, 1, true) or (qId and id:sub(1, #q) == q) then
-                                out[#out + 1] = { name = name, id = id, cls = c, pos = p }
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end
-    PRS_VIEW.all = out
-    PRS_VIEW.page = 1
-    PRS_VIEW.refresh()
-end
-SkinGroup:AddDropdown("SkinPRSClass", { Text = "Lista PRS - classe", Values = { "Todas", "X", "S+", "S", "S-", "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D", "Sem classe" }, Default = "Todas", Callback = function(p_name)
-    PRS_VIEW.cls = (p_name == "Todas" and "*") or (p_name == "Sem classe" and "") or p_name
-    PRS_VIEW.build()
-end })
-SkinGroup:AddDropdown("SkinPRSPos", { Text = "Lista PRS - posicao", Values = { "Todas", "GK", "DEF", "MID", "FWD", "Sem pos" }, Default = "Todas", Callback = function(p_name)
-    PRS_VIEW.pos = (p_name == "Todas" and "*") or (p_name == "Sem pos" and "") or p_name
-    PRS_VIEW.build()
-end })
-SkinGroup:AddInput("SkinPRSSearch", { Text = "Lista PRS - buscar nome", Default = "", Placeholder = "parte do nome ou ID", Finished = false, Callback = function(p_text)
-    PRS_VIEW.query = p_text
-    PRS_VIEW.build()
-end })
-SkinGroup:AddDropdown("SkinPRSPlayer", { Text = "Lista PRS - jogador", Values = { "(carregando)" }, Default = "(carregando)", Callback = function(p_name)
-    if PRS_VIEW.suppress then
-        return
-    end
-    local entry = PRS_VIEW.labels[p_name]
-    if not entry then
-        return
-    end
-    local input = Options.SkinUsername
-    if input then
-        pcall(function() input:SetValue(entry.name) end)
-    end
-    Skin.pendingName = entry.name
-    Skin.previewName(entry.name)
-end })
--- Card:Dropdown ignora o clique no item que ja esta marcado (ctrl:Set sai quando i == index);
--- o refresh deixa o item 1 da pagina como atual, entao o wrapper libera esse clique.
-local prsPlayerCtrl = Options.SkinPRSPlayer.ctrl
-local prsPlayerSet = prsPlayerCtrl.Set
-prsPlayerCtrl.Set = function(self, i, silent)
-    if not silent and i == self.index then
-        self.index = 0
-    end
-    return prsPlayerSet(self, i, silent)
-end
-SkinGroup:AddButton("SkinPRSPrevPage", { Text = "Lista PRS - pagina anterior", Func = function()
-    PRS_VIEW.page = PRS_VIEW.page - 1
-    PRS_VIEW.refresh()
-end })
-SkinGroup:AddButton("SkinPRSNextPage", { Text = "Lista PRS - proxima pagina", Func = function()
-    PRS_VIEW.page = PRS_VIEW.page + 1
-    PRS_VIEW.refresh()
-end })
-PRS_VIEW.build()
-local SkyboxGroup = Tabs.Visuals:AddRightGroupbox("Skybox")
-SkyboxGroup:AddToggle("SkyboxToggle", { Text = "Custom Skybox", Default = false, Callback = function(p_on)
-        Skybox.enabled = p_on
-        if p_on then
-            Skybox.apply()
-        else
-            Skybox.restore()
-        end
-    end })
-SkyboxGroup:AddDropdown("SkyboxDropdown", { Values = Skybox.order, Default = Skybox.selected, Text = "Skybox", Callback = function(p_name)
-        Skybox.selected = p_name
-        Skybox.preview()
-        Skybox.apply()
-    end })
-pcall(function()
-        Skybox.previewObj = SkyboxGroup:AddImage("SkyboxPreview", { Image = "", Height = 140, ScaleType = Enum.ScaleType.Fit })
-    end)
-SkyboxGroup:AddInput("SkyboxCustomId", { Text = "Custom ID", Default = "", Numeric = true, Finished = true, Placeholder = "ID da imagem (nas 6 faces)", Callback = function(p_text)
-        local id = tonumber(p_text)
-        if not id then
-            return
-        end
-        Skybox.list["Custom ID"] = { faces = { Bk = id, Dn = id, Ft = id, Lf = id, Rt = id, Up = id }, preview = id }
-        Skybox.selected = "Custom ID"
-        pcall(function()
-            Options.SkyboxDropdown:SetValue("Custom ID")
-        end)
-        Skybox.preview()
-        Skybox.apply()
-    end })
--- Auto Leg (importado do script antigo): troca o pé R/L conforme o lado da bola.
--- Depende do módulo ToolManagement na Backpack e da GUI "Start" do jogo antigo; só a identificação da bola mudou.
-local AutoLeg = { enabled = false, debug = true, conn = nil, modInst = nil, mod = nil, nextAt = 0, lastSwitch = -math.huge, lastMsg = nil, lastAt = -math.huge }
-function AutoLeg.module()
-        local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
-        local inst = bp and (bp:FindFirstChild("ToolManagement") or bp:FindFirstChild("ToolManagment"))
-        if inst ~= AutoLeg.modInst then
-            AutoLeg.modInst = inst
-            AutoLeg.mod = nil
-            if inst then
-                local ok, m = pcall(require, inst)
-                AutoLeg.mod = ok and m or nil
-            end
-        end
-        return AutoLeg.mod
-    end
-function AutoLeg.report(msg)
-        if not AutoLeg.debug or msg == AutoLeg.lastMsg then
-            return
-        end
-        local now = os.clock()
-        if now - AutoLeg.lastAt < 1 then
-            return
-        end
-        AutoLeg.lastMsg, AutoLeg.lastAt = msg, now
-        print("[Wyse][AutoLeg] " .. msg)
-        pcall(function()
-            Library:Notify({ Title = "Auto Leg", Description = msg, Time = 4 })
-        end)
-    end
-function AutoLeg.keys(t)
-        local keys = {}
-        if type(t) == "table" then
-            pcall(function()
-                for k, v in pairs(t) do
-                    if #keys < 30 then
-                        keys[#keys + 1] = tostring(k) .. ":" .. type(v)
-                    end
-                end
-            end)
-        end
-        return table.concat(keys, ", ")
-    end
--- API do jogo novo: GetLegStatus() devolve "R" ou "L"; Switch() ALTERNA o pé (não define).
--- devolve um texto dizendo o que aconteceu (usado no diagnóstico)
-function AutoLeg.step(ball, root)
-        local t = AutoLeg.module()
-        if not t then
-            return "ToolManagement/ToolManagment não encontrado na Backpack"
-        end
-        if type(t) ~= "table" or type(t.GetLegStatus) ~= "function" or type(t.Switch) ~= "function" then
-            return "módulo sem GetLegStatus/Switch (API diferente). Tipo: " .. type(t) .. ". Chaves: " .. AutoLeg.keys(t)
-        end
-        if not ball then
-            return "nenhuma bola encontrada (getBalls vazio)"
-        end
-        if type(t.GetUsing) == "function" and t.GetUsing() then
-            return "ferramenta em uso, não troco agora"
-        end
-        local d = (ball.Position - root.Position):Dot(root.CFrame.RightVector)
-        if math.abs(d) < 0.1 then
-            return "bola alinhada, sem troca"
-        end
-        local foot = (d > 0 and "R") or "L"
-        local current = t.GetLegStatus()
-        if current ~= "R" and current ~= "L" then
-            return "GetLegStatus devolveu " .. tostring(current) .. " (esperava R ou L), não troco"
-        end
-        if current == foot then
-            return "pé já está em " .. foot
-        end
-        local now = os.clock()
-        if now - AutoLeg.lastSwitch < 0.25 then
-            return "aguardando o pé atualizar"
-        end
-        AutoLeg.lastSwitch = now
-        t.Switch()
-        -- atualiza o texto do botão Foot da interface, como o SwitchFoot do jogo faz
-        local pg = LocalPlayer:FindFirstChild("PlayerGui")
-        local mainUI = pg and pg:FindFirstChild("MainUI")
-        local buttons = mainUI and mainUI:FindFirstChild("Buttons")
-        local menu = buttons and buttons:FindFirstChild("Menu")
-        local footBtn = menu and menu:FindFirstChild("Foot")
-        local label = footBtn and footBtn:FindFirstChild("t")
-        if label then
-            label.Text = foot
-        end
-        return "troquei para " .. foot
-    end
-local AutoLegGroup = Tabs.Character:AddRightGroupbox("Auto Leg")
-AutoLegGroup:AddToggle("AutoLegToggle", { Text = "Auto Switch Leg", Default = false, Tooltip = "Troca o pé R/L conforme o lado da bola", Callback = function(p_on)
-        AutoLeg.enabled = p_on
-        AutoLeg.lastMsg, AutoLeg.lastAt = nil, -math.huge
-        if AutoLeg.conn then
-            AutoLeg.conn:Disconnect()
-            AutoLeg.conn = nil
-        end
-        if not p_on then
-            return
-        end
-        AutoLeg.conn = RunService.Heartbeat:Connect(function()
-            local now = os.clock()
-            if now < AutoLeg.nextAt then
-                return
-            end
-            AutoLeg.nextAt = now + 0.1
-            local char = LocalPlayer.Character
-            local root = char and char:FindFirstChild("HumanoidRootPart")
-            if not root then
-                AutoLeg.report("personagem sem HumanoidRootPart")
-                return
-            end
-            local ok, res = pcall(function()
-                return AutoLeg.step(findClosestBall(root.Position), root)
-            end)
-            AutoLeg.report(ok and res or ("erro: " .. tostring(res)))
-        end)
-    end })
-AutoLegGroup:AddToggle("AutoLegDebug", { Text = "Avisos de diagnóstico", Default = true, Tooltip = "Mostra na tela o motivo de o Auto Leg trocar ou não", Callback = function(p_on)
-        AutoLeg.debug = p_on
-    end })
-CharConfigGroup = Tabs.Config:AddLeftGroupbox("Character")
-CharConfigGroup:AddButton("ResetButton", { Text = "Reset Character", Func = function()
-        local p39_v1, p39_v2
-        p39_v1 = LocalPlayer.Character
-        if p39_v1 then
-            p39_v2 = p39_v1:FindFirstChildOfClass("Humanoid")
-            if p39_v2 then
-                p39_v2.Health = 0
-            end
-        end
-        do return end
-    end, DoubleClick = false })
-CharConfigGroup:AddButton("RejoinButton", { Text = "Rejoin Server", Func = function()
-        pcall(function()
-            TeleportService:Teleport(game.PlaceId, LocalPlayer)
-            do return end
-        end)
-        do return end
-    end, DoubleClick = true })
-CharConfigGroup:AddButton("ServerHopButton", { Text = "Server Hop", Func = function()
-        task.spawn(function()
-            local p2_1_v1, p2_1_v2, p2_1_v3, p2_1_v4, p2_1_v7, p2_1_v8
-            p2_1_v1, p2_1_v2 = pcall(function()
-                do return HttpService:JSONDecode(game:HttpGet(string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100", game.PlaceId))) end
-            end)
-            p2_1_v3 = ((not p2_1_v1) or (not p2_1_v2)) or (not p2_1_v2.data)
-            if p2_1_v3 then
-                pcall(function()
-                Library:Notify({ Title = "Server Hop Failed", Description = "Could not fetch server list", Time = 5 })
-                do return end
-            end)
-                do return end
-            end
-            for p2_1_v6, p2_1_v7 in ipairs(p2_1_v2.data) do
-                p2_1_v8 = (p2_1_v7.id ~= game.JobId) and (p2_1_v7.playing < p2_1_v7.maxPlayers)
-                if p2_1_v8 then
-                    pcall(function()
-                TeleportService:TeleportToPlaceInstance(game.PlaceId, p2_1_v7.id, LocalPlayer)
-                do return end
-            end)
-                    do return end
-                end
-            end
-            pcall(function()
-                Library:Notify({ Title = "Server Hop", Description = "No available servers found", Time = 5 })
-                do return end
-            end)
-            do return end
-        end)
-        do return end
-    end, DoubleClick = true })
-UtilityGroup = Tabs.Config:AddRightGroupbox("Utility")
-UtilityGroup:AddToggle("AntiAFKToggle", { Text = "Anti-AFK", Default = false, Callback = function(p11_v1)
-        moveConfig.antiAFK = p11_v1
-        do return end
-    end })
-UtilityGroup:AddDivider()
-UtilityGroup:AddButton("UnloadButton", { Text = "Unload Script", Func = function()
-        -- descarrega tudo: loops, conexões, hitboxes, ESPs e fecha o menu
-        task.defer(function()
-            if _G.Wyse and _G.Wyse.unload then
-                pcall(_G.Wyse.unload)
-            end
-        end)
-    end, DoubleClick = true })
-UtilityGroup:AddButton("ClearVisualsButton", { Text = "Clear All Visuals", Func = function()
-        local p55_v1, p55_v2, p55_v5
-        for p55_v4, p55_v5 in pairs(ballEspHighlights) do
-            pcall(function()
-            p55_v5:Destroy()
-            do return end
-        end)
-        end
-        ballEspHighlights = {}
-        for p55_v4 in pairs(ballTrails) do
-            removeBallTrail(p55_v4)
-        end
-        for p55_v4, p55_v5 in pairs(playerEspHighlights) do
-            pcall(function()
-            p55_v5:Destroy()
-            do return end
-        end)
-        end
-        playerEspHighlights = {}
-        pcall(function()
-            Library:Notify({ Title = "Cleared", Description = "All visuals removed", Time = 3 })
-            do return end
-        end)
-        do return end
-    end, DoubleClick = false })
-MenuGroup = Tabs.Config:AddLeftGroupbox("Menu")
-MenuGroup:AddToggle("KeybindMenuOpen", { Default = Library.KeybindFrame.Visible, Text = "Open Keybind Menu", Callback = function(p29_v1)
-        Library.KeybindFrame.Visible = p29_v1
-        do return end
-    end })
-MenuGroup:AddToggle("ShowCustomCursor", { Text = "Custom Cursor", Default = true, Callback = function(p1_v1)
-        Library.ShowCustomCursor = p1_v1
-        do return end
-    end })
-v90 = {}
-v92 = {}
-v94 = "Right"
-v92[1] = "Left"
-v92[2] = v94
-v90.Values = v92
-v90.Default = v94
-v90.Text = "Notification Side"
-v90.Callback = function(p56_v1)
-        Library:SetNotifySide(p56_v1)
-        do return end
-    end
-MenuGroup:AddDropdown("NotificationSide", v90)
-v90 = {}
-v92 = {}
-v95 = "100%"
-v92[1] = "50%"
-v92[2] = "75%"
-v92[3] = v95
-v92[4] = "125%"
-v92[5] = "150%"
-v92[6] = "175%"
-v92[7] = "200%"
-v90.Values = v92
-v90.Default = v95
-v90.Text = "DPI Scale"
-v90.Callback = function(p5_v1)
-        Library:SetDPIScale(tonumber((p5_v1:gsub("%%", ""))))
-        do return end
-    end
-MenuGroup:AddDropdown("DPIDropdown", v90)
-MenuGroup:AddDivider()
-MenuGroup:AddLabel("Menu bind"):AddKeyPicker("MenuKeybind", { Default = "RightShift", NoUI = true, Text = "Menu keybind" })
-Library.ToggleKeybind = Options.MenuKeybind
-pcall(function()
-        if SaveManager.SetLibrary then
-            SaveManager:SetLibrary(Library)
-        end
-        if SaveManager.IgnoreThemeSettings then
-            SaveManager:IgnoreThemeSettings()
-        end
-        if SaveManager.SetIgnoreIndexes then
-            SaveManager:SetIgnoreIndexes({ "MenuKeybind" })
-        end
-        if SaveManager.SetFolder then
-            SaveManager:SetFolder("Wyse-mps")
-        end
-        if SaveManager.BuildConfigSection then
-            SaveManager:BuildConfigSection(Tabs.Config)
-        end
-        if SaveManager.LoadAutoloadConfig then
-            SaveManager:LoadAutoloadConfig()
-        end
-        do return end
-    end)
-applyMonoTheme()
-recolorGuiElements()
-task.delay(0.1, recolorGuiElements)
-task.delay(0.5, recolorGuiElements)
-task.delay(1, recolorGuiElements)
-task.delay(2, recolorGuiElements)
-task.delay(3, recolorGuiElements)
-track(LocalPlayer.Idled:Connect(function()
-        if not moveConfig.antiAFK then
-            do return end
-        end
-        pcall(function()
-            VirtualUser:CaptureController()
-            VirtualUser:ClickButton2(Vector2.new())
-            do return end
-        end)
-        do return end
-    end))
-track(UserInputService.JumpRequest:Connect(function()
-        local p31_v1, p31_v2
-        p31_v2 = moveConfig.infJump
-        if not p31_v2 then
-            do return end
-        end
-        p31_v1 = LocalPlayer.Character
-        p31_v2 = not p31_v1
-        if p31_v2 then
-            do return end
-        end
-        p31_v2 = p31_v1:FindFirstChildOfClass("Humanoid")
-        if p31_v2 then
-            pcall(function()
-            p31_v2:ChangeState(Enum.HumanoidStateType.Jumping)
-            do return end
-        end)
-        end
-        do return end
-    end))
-track(LocalPlayer.CharacterAdded:Connect(function()
-        task.wait(0.5)
-        if savedFogEnd then
-            savedFogEnd:Destroy()
-            savedFogEnd = nil
-        end
-        if savedFogStart then
-            savedFogStart:Destroy()
-            savedFogStart = nil
-        end
-        do return end
-    end))
--- Comp Reach: reach fixo entre 1 e 4, depende da distância da bola mais próxima
-local compReachConfig = { minReach = 1, maxReach = 4, nearDistance = 10, farDistance = 30 }
-local getReachSize = function(rootPos)
-        if not reachConfig.CompReach then
-            return (reachConfig.Infinite and 20000) or reachConfig.Size
-        end
-        local ball = findClosestBall(rootPos)
-        if not ball then
-            return compReachConfig.minReach
-        end
-        local dist = (ball.Position - rootPos).Magnitude
-        local t = math.clamp((dist - compReachConfig.nearDistance) / (compReachConfig.farDistance - compReachConfig.nearDistance), 0, 1)
-        return compReachConfig.maxReach - ((compReachConfig.maxReach - compReachConfig.minReach) * t)
-    end
--- Tamanho da hitbox: uniforme (Size) ou personalizado (largura/altura/comprimento)
-local getReachBox = function(rootPos)
-        local s = getReachSize(rootPos)
-        if reachConfig.CustomSize and not reachConfig.Infinite and not reachConfig.CompReach then
-            return Vector3.new(reachConfig.SizeX, reachConfig.SizeY, reachConfig.SizeZ)
-        end
-        return Vector3.new(s, s + 1, s)
-    end
--- Centro da hitbox do Reach normal: sempre no corpo
-local getReachCenter = function(root)
-        return root.CFrame * CFrame.new(reachConfig.OffsetX, reachConfig.OffsetY, reachConfig.OffsetZ)
-    end
--- Reach Ball: centro na bola mais próxima (nil se não houver bola ou estiver além da distância máxima)
-local getBallReach = function(root)
-        local ball = findClosestBall(root.Position)
-        if not ball then
-            return nil
-        end
-        local c = ballReachConfig
-        if c.MaxDist > 0 and (ball.Position - root.Position).Magnitude > c.MaxDist then
-            return nil
-        end
-        local box = c.CustomSize and Vector3.new(c.SizeX, c.SizeY, c.SizeZ) or Vector3.new(c.Size, c.Size + 1, c.Size)
-        return CFrame.new(ball.Position) * CFrame.new(c.OffsetX, c.OffsetY, c.OffsetZ), box
-    end
-local HIDDEN_CF = CFrame.new(0, 1e7, 0)
-local function makeHitPart(name)
-        local part = Instance.new("Part")
-        part.Name = name
-        part.Size = Vector3.new(0, 0, 0)
-        part.CFrame = HIDDEN_CF
-        part.Anchored = true
-        part.CanCollide = false
-        part.CanTouch = true
-        part.CanQuery = false
-        part.Massless = true
-        part.Transparency = 1
-        part.Parent = workspace
-        return part
-    end
-local function makeVisual(name)
-        local part = Instance.new("Part")
-        part.Name = name
-        part.Size = Vector3.new(0, 0, 0)
-        part.CFrame = HIDDEN_CF
-        part.Anchored = true
-        part.CanCollide = false
-        part.CanTouch = false
-        part.CanQuery = false
-        part.Massless = true
-        part.Material = Enum.Material.SmoothPlastic
-        part.Color = ColMidGray
-        part.Transparency = 1
-        part.Parent = workspace
-        local outline = Instance.new("SelectionBox")
-        outline.Name = name .. "Outline"
-        outline.LineThickness = 0.025
-        outline.SurfaceTransparency = 1
-        outline.Color3 = ColMidGray
-        outline.Transparency = 0.15
-        outline.Parent = workspace
-        return part, outline
-    end
-local BallReachPart = makeHitPart("WyseBallReach")
-local BallVisualizerPart, BallVisualizerOutline = makeVisual("WyseBallVisualizer")
--- Toca a bola com o corpo todo quando ela está dentro da hitbox (um loop por hitbox)
-local function updateReachPart(part, busyKey, center, box, char, root)
-        if not center then
-            part.Size = Vector3.new(0, 0, 0)
-            part.CFrame = HIDDEN_CF
-            _G[busyKey] = false
-            return
-        end
-        part.Size = box
-        part.CFrame = center
-        if _G[busyKey] then
-            return
-        end
-        _G[busyKey] = true
-        task.spawn(function()
-            pcall(function()
-                local params = OverlapParams.new()
-                params.FilterType = Enum.RaycastFilterType.Include
-                params.FilterDescendantsInstances = getBalls()
-                local hits = workspace:GetPartsInPart(part, params)
-                if #hits > 0 then
-                    table.sort(hits, function(x, y)
-                        return (x.Position - root.Position).Magnitude < (y.Position - root.Position).Magnitude
-                    end)
-                    for _, bodyPart in pairs(char:GetChildren()) do
-                        if bodyPart:IsA("BasePart") then
-                            pcall(firetouchinterest, bodyPart, hits[1], 0)
-                            pcall(firetouchinterest, bodyPart, hits[1], 1)
-                        end
-                    end
-                end
-            end)
-            task.wait(0.05)
-            _G[busyKey] = false
-        end)
-    end
-local function updateVisual(part, outline, cfg, center, box)
-        if not (cfg.Enabled and center) then
-            part.Size = Vector3.new(0, 0, 0)
-            part.CFrame = HIDDEN_CF
-            part.Transparency = 1
-            outline.Adornee = nil
-            return
-        end
-        part.Size = box
-        part.CFrame = center
-        part.Color = cfg.Color
-        local baseT = cfg.Transparency
-        if cfg.Pulse then
-            baseT = math.clamp(baseT + math.sin(os.clock() * 3) * 0.06, 0, 1)
-        end
-        local style = cfg.Style
-        if style == "Contorno" then
-            part.Material = Enum.Material.SmoothPlastic
-            part.Transparency = 1
-        elseif style == "Vidro (ForceField)" then
-            part.Material = Enum.Material.ForceField
-            part.Transparency = baseT
-        else
-            part.Material = Enum.Material.Neon
-            part.Transparency = math.max(baseT, 0.45)
-        end
-        outline.Color3 = cfg.Color
-        outline.Adornee = (style ~= "Vidro (ForceField)") and part or nil
-    end
-track(RunService.RenderStepped:Connect(function(p41_v1)
-        local p41_v2, p41_v3, p41_v4, p41_v5, p41_v6, p41_v7, p41_v8, p41_v13, effReach, reachBox, reachCenter, ballCenter, ballBox
-        p41_v2 = LocalPlayer.Character
-        p41_v3 = p41_v2
-        if p41_v3 then
-            p41_v4 = p41_v2
-            p41_v3 = p41_v2.FindFirstChildOfClass(p41_v4, "Humanoid")
-        end
-        p41_v4 = p41_v2 and (p41_v2:FindFirstChild("HumanoidRootPart"))
-        p41_v6 = p41_v4 and p41_v3
-        if not p41_v6 then
-            do return end
-        end
-        p41_v5 = false
-        for p41_v9, p41_v10 in ipairs({ "Shoot", "Kick", "Pass", "Long", "Tackle", "Dribble", "Save", "Clear", "GK" }) do
-            if p41_v2:FindFirstChild(p41_v10) then
-                p41_v5 = true
-                do break end
-            end
-        end
-        p41_v6 = reachConfig.Infinite or reachConfig.MasterToggle
-        -- Reach normal (no corpo)
-        reachCenter, reachBox = nil, nil
-        if p41_v6 and p41_v5 then
-            reachCenter = getReachCenter(p41_v4)
-            reachBox = getReachBox(p41_v4.Position)
-        end
-        updateReachPart(ReachPart, "__Wyse_REACH_BUSY", reachCenter, reachBox, p41_v2, p41_v4)
-        updateVisual(VisualizerPart, VisualizerOutline, visConfig, reachCenter, reachBox)
-        -- Reach Ball (na bola), independente do Reach normal
-        ballCenter, ballBox = nil, nil
-        if ballReachConfig.MasterToggle and p41_v5 then
-            ballCenter, ballBox = getBallReach(p41_v4)
-        end
-        updateReachPart(BallReachPart, "__Wyse_BALLREACH_BUSY", ballCenter, ballBox, p41_v2, p41_v4)
-        updateVisual(BallVisualizerPart, BallVisualizerOutline, ballVisConfig, ballCenter, ballBox)
-        p41_v3.JumpPower = moveConfig.jumpPower
-        if p41_v3.UseJumpPower == false then
-            p41_v3.UseJumpPower = true
-        end
-        p41_v7 = Toggles.CharSpeedToggle.Value and (Options.CharSpeed.Value > 0)
-        if p41_v7 then
-            p41_v7 = p41_v3.MoveDirection
-            if p41_v7.Magnitude > 0 then
-                p41_v8 = p41_v4.CFrame + ((p41_v7 * p41_v1) * Options.CharSpeed.Value)
-                p41_v4.CFrame = CFrame.new(p41_v8.Position, p41_v8.Position + p41_v4.CFrame.LookVector)
-            end
-        end
-        if moveConfig.flyEnabled then
-            p41_v8 = ((enableNoFog()) and savedFogEnd) and savedFogStart
-            if p41_v8 then
-                p41_v8 = workspace.CurrentCamera
-                if p41_v8 then
-                    p41_v9 = Vector3.zero
-                    if UserInputService:IsKeyDown(Enum.KeyCode.W) then
-                        p41_v9 = p41_v9 + p41_v8.CFrame.LookVector
-                    end
-                    if UserInputService:IsKeyDown(Enum.KeyCode.S) then
-                        p41_v9 = p41_v9 - p41_v8.CFrame.LookVector
-                    end
-                    if UserInputService:IsKeyDown(Enum.KeyCode.A) then
-                        p41_v9 = p41_v9 - p41_v8.CFrame.RightVector
-                    end
-                    if UserInputService:IsKeyDown(Enum.KeyCode.D) then
-                        p41_v9 = p41_v9 + p41_v8.CFrame.RightVector
-                    end
-                    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
-                        p41_v9 = p41_v9 + Vector3.new(0, 1, 0)
-                    end
-                    if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
-                        p41_v9 = p41_v9 - Vector3.new(0, 1, 0)
-                    end
-                    if p41_v9.Magnitude > 0 then
-                        p41_v9 = p41_v9.Unit * moveConfig.flySpeed
-                    end
-                    savedFogEnd.Velocity = p41_v9
-                    savedFogStart.CFrame = p41_v8.CFrame
-                end
-            end
-        else
-            p41_v7 = savedFogEnd or savedFogStart
-            if p41_v7 then
-                disableNoFog()
-            end
-        end
-        if moveConfig.noFog then
-            pcall(function()
-            Lighting.FogEnd = 1000000
-            do return end
-        end)
-        end
-        if playerEspEnabled then
-            p41_v7 = false
-            for p41_v11, p41_v12 in ipairs(Players:GetPlayers()) do
-                p41_v13 = ((p41_v12 ~= LocalPlayer) and p41_v12.Character) and (not playerEspHighlights[p41_v12])
-                if p41_v13 then
-                    p41_v7 = true
-                    do break end
-                end
-            end
-            p41_v8 = p41_v7 or ((tick() % 1) < p41_v1)
-            if p41_v8 then
-                updatePlayerEsp()
-            end
-        end
-        do return end
-    end))
-track(Players.PlayerAdded:Connect(function()
-        if playerEspEnabled then
-            task.wait(0.5)
-            updatePlayerEsp()
-        end
-        do return end
-    end))
-track(Players.PlayerRemoving:Connect(function(p57_v1)
-        local p57_v2
-        p57_v2 = playerEspHighlights[p57_v1]
-        if p57_v2 then
-            pcall(function()
-            p57_v2:Destroy()
-            do return end
-        end)
-            playerEspHighlights[p57_v1] = nil
-        end
-        do return end
-    end))
-pcall(function()
-        Library:Notify({ Title = "Wyse loaded", Description = "Version Number: 1.0.0 Freemium", Time = 10 })
-        do return end
-    end)
-getgenv().wyse = { loaded = true }
-_G.Wyse = { isTCS = IS_TCS, tcs = TCSModule, config = moveConfig, smooth = autoguardConfig, boosters = boosterState, setFrameUnlock = setFrameUnlock, unload = function()
-        local p16_v1, p16_v2, p16_v5
-        for p16_v4, p16_v5 in pairs(ballEspHighlights) do
-            pcall(function()
-            p16_v5:Destroy()
-            do return end
-        end)
-        end
-        for p16_v4 in pairs(ballTrails) do
-            removeBallTrail(p16_v4)
-        end
-        for p16_v4, p16_v5 in pairs(playerEspHighlights) do
-            pcall(function()
-            p16_v5:Destroy()
-            do return end
-        end)
-        end
-        p16_v1 = pcall
-        alive = false
-        p16_v1(function()
-            stopBallPredict()
-            do return end
-        end)
-        p16_v1(function()
-            stopBallCurve()
-            do return end
-        end)
-        p16_v1(function()
-            TCSModule.stop()
-            do return end
-        end)
-        pcall(Skybox.restore)
-        AutoLeg.enabled = false
-        if AutoLeg.conn then
-            pcall(function()
-                AutoLeg.conn:Disconnect()
-            end)
-            AutoLeg.conn = nil
-        end
-        for _, c in ipairs(connections) do
-            c:Disconnect()
-        end
-        table.clear(connections)
-        pcall(function()
-            Library:Unload()
-        end)
-        p16_v1(function()
-            stopAutoguard()
-            do return end
-        end)
-        p16_v1(function()
-            ReachPart:Destroy()
-            do return end
-        end)
-        p16_v1(function()
-            VisualizerPart:Destroy()
-            do return end
-        end)
-        p16_v1(function()
-            VisualizerOutline:Destroy()
-            BallReachPart:Destroy()
-            BallVisualizerPart:Destroy()
-            BallVisualizerOutline:Destroy()
-            do return end
-        end)
-        p16_v1(function()
-            disableNoFog()
-            do return end
-        end)
-        getgenv().wyse = { loaded = false }
-        print("[Wyse] Unloaded")
-        do return end
-    end }
-do return end
+return TCSModule

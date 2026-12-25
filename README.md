@@ -1,10 +1,10 @@
 # Wyse — CBM, EMF Futsal e TCS
 
-Tres builds separadas do menu **Wyse**, uma por jogo, cada uma saindo direto de `build/script mps.txt` (Wyse base) sem carregar codigo da outra:
+Duas builds saem do menu **Wyse** (`build/script mps.txt`) e a do TCS e standalone na UI nativa do Sirocco (lib Sirocco + motor do vea hub tcs); nenhuma carrega codigo da outra:
 
 - `dist/wyse_emf.lua` — build do **[EMF] Futsal** (`GameId 10774027564` / `PlaceId 121477099199072`): Wyse + aba **EMF Futsal** (chute teleguiado até o gol, tipo míssil). Sem o HUB CBM (403.121 bytes)
 - `dist/wyse_cbm.lua` — build do **[CBM] HUB** (`GameId 5449948450`): Wyse + HUB CBM + Char Skin/lista PRS. Sem a aba EMF (363.150 bytes)
-- `dist/wyse_tcs.lua` — build do **TCS** (`GameId 4743794878` / `PlaceId 17028263624`): Wyse + aba **TCS** (Reach, Ball Reach, Shield, Silent Aim Pass, Silent Aim, GK, Auto Tackle, Auto Domain, Auto Leg, Auto Skill, Auto Follow, Hambolo, Ball Predict, Platform Spoofer, Avatar Stealer do vea hub tcs). Sem CBM e sem EMF (448.625 bytes)
+- `dist/wyse_tcs.lua` ? build do **TCS** (`GameId 4743794878` / `PlaceId 17028263624`): script **standalone** na UI nativa do **Sirocco** (sem Wyse base, sem aba) com o motor do vea hub tcs: abas Bola (Reach, Reach Ball, Shield, Ball ESP, Ball Trail, Ball Predict), Auto (Auto Tackle, Auto Domain, Auto Leg, Auto Skill, Auto Follow, Hambolo), GK, Silent Aim (Silent Aim Pass, Silent Aim) e Misc, mais Configs e Settings (269.840 bytes)
 - `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 24.001 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → build local do Workspace; escolhe o `dist/` pelo `GameId`/`PlaceId`; 9.229 bytes)
 
@@ -16,13 +16,13 @@ VERSION                     versão do build
 dist/
   wyse_emf.lua              build do EMF Futsal (Wyse + aba EMF, sem CBM)
   wyse_cbm.lua              build do CBM (Wyse + HUB CBM, sem aba EMF)
-  wyse_tcs.lua              build do TCS (Wyse + aba TCS, sem CBM/EMF)
+  wyse_tcs.lua              build do TCS (standalone: UI nativa Sirocco + motor do vea hub tcs)
   emf_pitch_assist.lua      standalone
 build/
   script mps.txt            fonte base do Wyse
   patch_wyse_cbm.py         script mps.txt -> wyse_cbm.lua (HUB CBM, gate IS_CBM)
   patch_wyse_emf_only.py    script mps.txt -> wyse_emf.lua (EMF_MODULE de patch_wyse_emf.py; sem CBM)
-  patch_wyse_tcs.py         script mps.txt -> wyse_tcs.lua (motor tcs_engine.txt + UI Sirocco; gate IS_TCS)
+  patch_tcs_sirocco.py      script mps.txt (lib Sirocco, linhas 2..3145) + tcs_engine.txt -> wyse_tcs.lua (script standalone do TCS, UI nativa Sirocco)
   tcs_engine.txt            motor do vea hub tcs (linhas 3..2306, sem WindUI/icone)
   patch_wyse_emf.py         modulo EMF_MODULE (importado por patch_wyse_emf_only.py)
   wyse_cbm.lua              build do CBM (copia de build)
@@ -56,11 +56,11 @@ Builds diretos:
 loadstring(game:HttpGet("https://raw.githubusercontent.com/beazinhafr/wyse-emf/main/dist/wyse_emf.lua"))()
 -- CBM (sem EMF)
 loadstring(game:HttpGet("https://raw.githubusercontent.com/beazinhafr/wyse-emf/main/dist/wyse_cbm.lua"))()
--- TCS (sem CBM e sem EMF; so abre a aba TCS dentro do TCS)
+-- TCS (script standalone: UI nativa Sirocco + motor do vea hub tcs)
 loadstring(game:HttpGet("https://raw.githubusercontent.com/beazinhafr/wyse-emf/main/dist/wyse_tcs.lua"))()
 ```
 
-Cada build sai direto de `build/script mps.txt` pelo seu `patch_*.py`; uma nao traz a aba nem o modulo da outra.
+CBM e EMF saem direto de `build/script mps.txt` pelo seu `patch_*.py`; o TCS sai de `patch_tcs_sirocco.py`, que usa a lib Sirocco das linhas 2..3145 do mesmo `script mps.txt` + `build/tcs_engine.txt`. Uma build nao traz a aba nem o modulo da outra.
 
 Evite o link direto do jsDelivr (`cdn.jsdelivr.net/gh/beazinhafr/wyse-emf@main/...`): ele guarda cache de `@main` por até 12 h e serviria build velho depois de um push; o loader já usa o raw primeiro justamente por isso.
 
@@ -81,7 +81,7 @@ Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no v
 - **Anti-Tackle (G)** (`EMF Anti-Tackle (G)` → `Anti-push`, `Anti-slow`, `Anti-ankle`, todos default off): corta no cliente os três efeitos do Tackle que chegam por `EMF_Gameplay.OnClientEvent` (`Pushed`/`Slow`/`Ankle`) e trava o `AnkleModule` (`Should=false`, `Humillate=noop`). Ver seção "Anti-Tackle no EMF (v1.2.8)".
 - **GK Auto (save/dive)** (`EMF GK Auto (Save / Dive)`) e **Ímã** (`EMF Ima (puxa a bola)`): auto-save/auto-dive do goleiro pelos mesmos métodos do `ToolManagment` que a tool `Save` usa, e um ímã que puxa a bola local para o HRP. Ver seção "GK Auto e Ímã no EMF (v1.2.9)".
 - **Load limpo (v1.2.11)**: ao executar o script **nenhum toggle vem ligado** (todos os `Default` e os dados internos correspondentes nascem `false`, no CBM e no EMF) e o Autoguard não tem mais keybind (`LeftAlt` removido). Ver seção "Load limpo (v1.2.11)".
-- No **TCS** (`GameId 4743794878` / `PlaceId 17028263624`) o Wyse abre com a aba **TCS** entre `Visuals` e `Settings`, com as mesmas abas/grupos do Wyse/Sirocco e os toggles do vea hub tcs (Reach, Ball Reach, Shield, Silent Aim Pass, Silent Aim, GK, Auto Tackle, Auto Domain, Auto Leg, Auto Skill, Auto Follow, Hambolo, Ball Predict, Platform Spoofer, Avatar Stealer). Ver seção "TCS".
+- No **TCS** (`GameId 4743794878` / `PlaceId 17028263624`) o `wyse_tcs.lua` e um script standalone: abre so a janela do Sirocco (`name = "tcs"`, abas Bola, Auto, GK, Silent Aim, Misc, Configs, Settings) com os toggles do vea hub tcs e os extras Ball ESP/Ball Trail portados do EMF. Ver secao "TCS".
 - No **[CBM] HUB** (`GameId 5449948450`) tudo do CBM funciona como antes, exceto Reach/Reach Ball, que viraram só locais (ver seção "Reach no CBM"); a aba EMF não é criada.
 - Em qualquer outro jogo o Wyse base abre sem as abas EMF/TCS e sem os hooks delas.
 - `_G.Wyse.unload()` desliga os módulos do jogo ativo (EMF/TCS/CBM) e restaura o `ToolManagment.React` original.
@@ -181,33 +181,43 @@ No grupo **Char Skin** (aba `Visuals`) o campo `Nome do jogador` continua aceita
 
 ## TCS
 
-`dist/wyse_tcs.lua` é o script separado do jogo novo (`GameId 4743794878` / `PlaceId 17028263624`, mapa `WorkspaceStadiumMap1`, bola `Workspace.TPS`). Sai direto de `build/script mps.txt` por `build/patch_wyse_tcs.py`: **não traz o módulo EMF, não traz o HUB CBM** (0 referências a `IS_CBM`/`IS_EMF`/`EMFModule` no arquivo) e nada dele é criado nos outros builds.
+`dist/wyse_tcs.lua` e o script **standalone** do jogo novo (`GameId 4743794878` / `PlaceId 17028263624`, bola `TPS`; o jogo parenteia a bola em `Workspace` e em `Workspace.WorkspaceStadiumSounds`). Nao usa o Wyse base nem cria aba dentro do Wyse: a janela e so do TCS, na UI nativa do **Sirocco** (lib embutida no arquivo). Sai de `build/patch_tcs_sirocco.py`, que junta:
 
-- Gate: `local IS_TCS = game.GameId == 4743794878 or game.PlaceId == 17028263624` (topo do arquivo). Fora do TCS o script roda como o Wyse base.
-- UI: aba **TCS** no mesmo menu Wyse/Sirocco (entre `Visuals` e `Settings`), com 14 grupos `AddLeftGroupbox`/`AddRightGroupbox` e os mesmos widgets das abas CBM/EMF (`AddToggle`, `AddSlider`, `AddDropdown`, `AddInput`, `AddButton`, `AddDivider`). Os keybinds ficam em `AddKeyPicker` com `SyncToggleState = true` no toggle principal de cada grupo. Nada nasce ligado.
-- Motor: `build/tcs_engine.txt` = linhas 3..2306 de `vea hub tcs.txt` (sem a UI WindUI, sem o painel de keybinds, sem o download do ícone), embutido como `TCSModule` e ligado aos toggles/sliders de `md`/`xcfg`/`hcfg` via `sync()`, `xscfg()`, `xsflg()`, `xync()`, `spass.reset()`, `aim.save()`, `ang.set(...)`, `aui.set(...)`.
-- O `wolfztcscfg.json` do vea hub não é lido no load (Silent Aim nasce desligado); o arquivo do engine continua o mesmo.
+- linhas 2..3145 de `build/script mps.txt` = lib Sirocco completa (wrapper `__loadSirocco`, cache em `__siroccoCache`);
+- `build/tcs_engine.txt` = motor do vea hub tcs (linhas 3..2306 de `vea hub tcs.txt`, sem a UI WindUI, sem o painel de keybinds e sem o download do icone). O bloco do motor que lia/gravava `wolfztcscfg.json` foi removido (load limpo: Silent Aim nasce desligado) e o notify do Set Target chama o `Notify` do Sirocco (`tcsNotify`) em vez do `wui` do vea;
+- a UI nativa Sirocco e os extras **Ball ESP** / **Ball Trail** portados do script EMF.
 
-| grupo (aba TCS) | opções | o que faz |
-|---|---|---|
-| TCS Reach | Reach (+ keybind), Infinite Reach, Reach Size (0,5–100), Visualizer (+ cor/transparência) | hook em `__index` (Position) + `__namecall` (`GetPartBoundsInBox`) e `firetouchinterest` nos membros a cada 0,03 s; claim por `ChangeOwner` quando a bola está livre |
-| TCS Reach Ball | Ball Reach (+ keybind), Ball Reach Size (0,5–100), Visualizer (+ cor/transparência) | mesmo hook com o alcance/visualizador na bola (distância máxima membro–bola) |
-| TCS Shield | Shield (+ keybind), Shield Range (2–12, padrão 7) | mantém posse: 7× `ChangeOwner` + `ChangeValue` por `TPS` dentro do raio, a cada 0,02 s |
-| TCS Silent Aim Pass | Silent Aim Pass (+ keybind) | corrige a direção do passe (mover `BodyVelocity` com nome do player, ≥ 40 studs/s) para o aliado mais aberto |
-| TCS Silent Aim | Aim Mode (Legit/Blatant), Silent Aim (+ keybind), Curve Strength (1–5), Set Target, Arrows, Perfect angler bar | curva a bola em voo (vel. horizontal ≥ 8 studs/s) para o alvo salvo; Arrows mostra painel de ajuste nas setas; Perfect angler trava `AngleBarValue` em 27 (R) / 13 (normal) enquanto segura R ou T |
-| TCS GK | Auto Catch (+ keybind), Catch Range (3–45), Auto Dive (+ keybind), Auto dive legitclick (+ keybind) | goleiro: `ToolManagement.CatchTheBall()` + `firetouchinterest`; mergulho por `firesignal` nos botões GK de `PlayerGui.Start.ImageLabel` ou clique em `GKFrame` |
-| TCS Auto Tackle | Auto Tackle (+ keybind), Tackle Ms (1–1000), Custom Reach, Reach Size (1–45) | `ChangeOwner(b, "Tackle")` quando a bola passa perto de um rival, com intervalo mínimo e alcance opcional |
-| TCS Auto Domain | Auto Domain (+ keybind), Move (chest / stop ball / precision dribble), Distance (1–30), Cooldown (0–0,5), Custom Reach, Reach Size (1–45) | domina a bola que chega via `firesignal` nos botões (`Chest`, `Stop Ball`, `Precision Dribble`) ou `KeyF`/`KeyQ` |
-| TCS Auto Leg | Auto Leg (+ keybind) | troca o pé (`ToolManagement.Set` R/L + `check`) conforme o lado de onde a bola chega e atualiza o botão `Foot` |
-| TCS Auto Skill | Auto Skill (+ keybind), Mode (lateral / drag back / lambreta / fake shot / custom), Delay (100–800 ms), Skill 1..10 (inputs custom) | com a bola e um rival perto, executa a skill pelos botões de `PlayerGui` (`firesignal`; os `KeyX` são achados por `filtergc`) |
-| TCS Auto Follow | Follow ball (+ keybind), Joystick (thumbstick legit) | `Humanoid:Move()`/`PlayerModule` atrás da bola com previsão; para quando você move o controle |
-| TCS Hambolo | Hambolo (+ keybind), Hambolo Height (1–5), Auto Jump, Auto Domain | no pulo levanta a bola (`AssemblyLinearVelocity.Y`) por ~0,22 s para passar por cima do rival; Auto Jump pula sozinho; Auto Domain domina na queda |
-| TCS Ball Predict | Ball Predict (trajetória) + cor | trajetória prevista em triângulos + círculo de pouso (só visual) |
-| TCS Misc | Platform Spoofer + Platform (pc/mobile/console), Avatar Stealer + Username, Desligar tudo (TCS) | força `lp.Platform` via `ReplicatedStorage.Client:FireServer("Platform", 1/2/3)` e mantém o atributo; veste acessórios/corpo de outro jogador; botão desliga todos os toggles TCS |
+Estrutura do arquivo: limpeza da instancia anterior (`_G.TCS.stop()` e `_G.Wyse.isTCS.unload()`) -> lib Sirocco -> `local Sirocco = __loadSirocco()` -> `local TCSModule = (function() <motor> <UI> end)()`. O loader continua roteando `4743794878`/`17028263624` para `dist/wyse_tcs.lua` (o retorno do chunk e o modulo; o loader so loga o retorno). O modulo fica em `_G.TCS`/`getgenv().TCS`: `active`, `window`, `config` (`md`), `aim` (`xcfg`), `hambolo` (`hcfg`), `sync`, `aimSync`, `stop`.
 
-Teardown: `TCSModule.stop()` (chamado por `_G.Wyse.unload()` e pelo unload do topo do script) zera todos os `md.*.on`/`hcfg.*`, chama `sync()`, `shd.stop()`, `gk.stop()`, desconecta `xstep`/`jC`/`cons`/`arm`, `ang.set(false)`, `aim.clear()`, `aui.set(false)` e desliga os toggles da aba. `_G.Wyse` expõe `isTCS`, `tcs` (`active`, `config` = `md`, `aim` = `xcfg`, `hambolo` = `hcfg`, `sync`, `aimSync`, `stop`).
+UI: `Sirocco.new({ name = "tcs", accentFrom = 4, menuKey = Enum.KeyCode.Insert, interfaceName = "Settings" })`. Abas: **Bola** (`volleyball`), **Auto** (`target`), **GK** (`user`), **Silent Aim** (`eye`), **Misc** (`footprints`), **Configs** (`win:ConfigsTab()`, salva em `Sirocco/configs/*.json`) e **Settings** (criada pela propria lib). Todos os controles sao ligados direto em `md`/`hcfg`/`xcfg` + `sync()`/`xync()`/`xsflg()`; os keybinds usam `mode = "Toggle"` com `sync` no checkbox do grupo (a tecla inverte o toggle real do checkbox). Nada nasce ligado (30 checkboxes, todos `false`; 82 controles no total). `win:ApplyConfig` foi sobrescrito para reempurrar o estado carregado no motor (`pushAll()`).
 
-Não use o Reach do Wyse base e o Reach do TCS ao mesmo tempo (os dois hookam `__index`/`__namecall` do mesmo jeito).
+| aba | card | opcoes | o que faz |
+|---|---|---|---|
+| Bola | Reach | Reach (+ keybind), Infinite Reach, Reach Size (0,5-100, padrao 10), Visualizer + Visualizer Color | hook em `__index` (Position) + `__namecall` (`GetPartBoundsInBox`) + `firetouchinterest` nos membros a cada 0,03 s; claim por `ChangeOwner` quando a bola esta livre. Reach x Infinite Reach x Ball Reach sao exclusivos entre si (ligar um desliga os outros com `Set(false, true)`) |
+| Bola | Reach Ball | Ball Reach (+ keybind), Ball Reach Size (0,5-100, padrao 10), Visualizer + cor | mesmo hook com o alcance/visualizador na bola (distancia maxima membro-bola) |
+| Bola | Shield | Shield (+ keybind), Shield Range (2-12, padrao 7) | mantem posse: 7x `ChangeOwner` + `ChangeValue` por `TPS` dentro do raio, a cada 0,02 s |
+| Bola | Ball ESP | Ball ESP, Fill Color (alfa = opacidade), Outline Color | `Highlight` (padrao branco 50% / contorno cinza 200) com `Adornee` = bola. O jogo destroi `Highlight` filho direto da bola, entao o Highlight mora numa pasta da camera (`ws.CurrentCamera`) com `Adornee` apontando para a bola |
+| Bola | Ball Trail | Ball Trail, Trail Color, Lifetime (0,1-1,0 s, padrao 0,5) | `Trail` (`FaceCamera`, `LightEmission 1`, `LightInfluence 0`, transparencia 0,2->1, largura 1->0) com dois `Attachment` (`TCS_Trail0` em (0,0,0), `TCS_Trail1` em (0,0.5,0)). O jogo destroi `Attachment` filho da bola, entao o Trail mora num Part-ancora invisivel (0,01^3, anchored, `CanQuery=false`) na pasta da camera, com os Attachment dentro, e o CFrame do ancora segue a bola a cada Heartbeat |
+| Bola | Ball Predict | Trajectory, Predict Color | trajetoria prevista em triangulos + circulo de pouso (so visual; o visualizador so desenha com a bola em movimento, >= 3 studs/s) |
+| Auto | Auto Tackle | Auto Tackle (+ keybind), Tackle Ms (1-1000), Custom Reach, Reach Size (1-45) | `ChangeOwner(b, "Tackle")` quando a bola passa perto de um rival, com intervalo minimo e alcance opcional |
+| Auto | Auto Domain | Auto Domain (+ keybind), Move (chest / stop ball / precision dribble), Distance (1-30), Cooldown (0-0,5), Custom Reach, Reach Size (1-45) | domina a bola que chega via `firesignal` nos botoes (`Chest`, `Stop Ball`, `Precision Dribble`) ou `KeyF`/`KeyQ` |
+| Auto | Auto Leg | Auto Leg (+ keybind) | troca o pe (`ToolManagement.Set` R/L + `check`) conforme o lado de onde a bola chega e atualiza o botao `Foot` |
+| Auto | Auto Skill | Auto Skill (+ keybind), Mode (lateral / drag back / lambreta / fake shot / custom), Delay (100-800 ms), Skill 1..10 (inputs custom) | com a bola e um rival perto, executa a skill pelos botoes de `PlayerGui` (`firesignal`) |
+| Auto | Auto Follow | Follow Ball (+ keybind), Joystick (PlayerModule), Show Joystick | `Humanoid:Move()` (`md.f.legit`) atras da bola com previsao; para quando voce move o controle |
+| Auto | Hambolo | Hambolo (+ keybind), Height (1-5), Auto Jump, Auto Domain (falling ball) | no pulo levanta a bola (`AssemblyLinearVelocity.Y`) por ~0,22 s para passar por cima do rival; Auto Jump pula sozinho; Auto Domain domina na queda |
+| GK | GK Catch | Auto Catch (+ keybind), Catch Range (3-45, padrao 7) | goleiro: `ToolManagement.CatchTheBall()` + `firetouchinterest` |
+| GK | GK Dive | Auto Dive (+ keybind), Auto dive legitclick (+ keybind) | mergulho por `firesignal` nos botoes GK de `PlayerGui.Start.ImageLabel` ou clique em `GKFrame` |
+| Silent Aim | Silent Aim Pass | Silent Aim Pass (+ keybind) | corrige a direcao do passe (mover `BodyVelocity` com nome do player, >= 40 studs/s) para o aliado mais aberto |
+| Silent Aim | Silent Aim | Silent Aim (+ keybind), Mode (Legit/Blatant), Curve Strength (1-5, padrao 2,5), Set Target (camera center), Arrows (move target), Perfect angler bar | curva a bola em voo para o alvo salvo; ao ligar chamado `aim.save(true)`; Set Target marca o ponto no centro da camera e avisa pelo Notify do Sirocco; Arrows mostra o painel de ajuste nas setas; Perfect angler trava `AngleBarValue` em 27 (R) / 13 (normal) |
+| Misc | Platform | Platform Spoofer, Platform (pc/mobile/console) | forca `lp.Platform` via `ReplicatedStorage.Client:FireServer("Platform", 1/2/3)` e mantem o atributo |
+| Misc | Avatar | Avatar Stealer, Username | veste acessorios/corpo de outro jogador |
+| Misc | Panic | Desligar tudo (TCS), Fechar e descarregar | `allOff()` zera todos os `md.*.on`/`hcfg.*`/`xcfg.*`, desliga ESP/Trail e sincroniza os checkboxes; `stopTCS()` e o desligar tudo + teardown |
+
+Teardown (`TCS.stop()`): `allOff()` (zera `md.*.on`, `md.r.inf`, `md.g.catch/dive/legitdive`, `hcfg.*`, `hU = 0`, `xcfg.aim/arrows/perfectangler`, ESP/Trail, chama `sync()`/`xync()` e poe todos os checkboxes em `Set(false, true)`), `shd.stop()`, `spass.reset()`, `gk.stop()`, desconecta `jC` e `cons`/`arm`, remove Highlight/Trail e as pastas da camera, `win:Unload()` e marca `active = false`. Reexecutar o script tambem derruba a instancia anterior pelo topo do arquivo.
+
+Validado ao vivo (bola sintetica: Part `TPS` 2,5^3, nao anchored, filho `Owner`, em `Workspace`): load limpo (0 de 30 checkboxes ligados), exclusividade Reach/Ball Reach/Infinite Reach, keybind Toggle sincronizado, sliders/cores/dropdown/segment, Ball ESP na pasta da camera com Adornee = bola sobrevivendo a limpeza do jogo, Ball Trail no Part-ancora seguindo a bola, cores/lifetime, Platform, Avatar username, `stop()` (todos os `md.*`/`hcfg.*`/`xcfg.*` zerados, Sirocco removido, sem sobras na camera) e reexecucao. Nao validado com bola real em partida (no cliente nao havia bola em jogo nem segundo jogador durante os testes: chutes, posse, GK, Silent Aim, Auto Tackle/Domain/Skill e a bola real do ESP/Trail ficam para a proxima partida).
+
+O `build/patch_wyse_tcs.py` (Wyse base + aba TCS) foi aposentado e removido; o TCS agora e so `build/patch_tcs_sirocco.py`.
 
 ## Rebuild
 
@@ -216,7 +226,7 @@ Dentro de `build/` (os patchers leem e escrevem na própria pasta):
 ```
 python patch_wyse_cbm.py
 python patch_wyse_emf_only.py
-python patch_wyse_tcs.py
+python patch_tcs_sirocco.py
 copy /Y wyse_cbm.lua ..\dist\wyse_cbm.lua
 copy /Y wyse_emf.lua ..\dist\wyse_emf.lua
 copy /Y wyse_tcs.lua ..\dist\wyse_tcs.lua
@@ -270,11 +280,11 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 |---|---|---|
 | `dist/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
 | `dist/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
-| `dist/wyse_tcs.lua` | 448625 | `1b26dd94deed0b75` |
+| `dist/wyse_tcs.lua` | 269840 | `b2dbde795825d6a9` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
 | `build/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
 | `build/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
-| `build/wyse_tcs.lua` | 448625 | `1b26dd94deed0b75` |
+| `build/wyse_tcs.lua` | 269840 | `b2dbde795825d6a9` |
 | `build/script mps.txt` | 344700 | `9ab75e2c0cccbd6d` |
 | `build/tcs_engine.txt` | 79484 | `a63f147cf5698e5b` |
 | `loader.luau` | 9229 | gerado por `build/make_loader.py` |

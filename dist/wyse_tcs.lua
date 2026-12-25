@@ -1,7 +1,8 @@
 -- TCS standalone - UI nativa Sirocco + motor do vea hub tcs (Luau)
 -- Jogo novo: GameId 4743794878 / PlaceId 17028263624 (Servidor Privado / guigoals).
 -- Sem Wyse base e sem aba: a janela e so do TCS (abas Bola, Auto, GK, Silent Aim,
--- Misc e Configs). Abas extras portadas do script EMF: Ball ESP e Ball Trail.
+-- Skin, Misc e Configs). Portados do script EMF: Ball ESP, Ball Trail, Teleguiado
+-- (chute guiado) e Char Skin + Lista PRS.
 -- Lib Sirocco = linhas 2..3145 de build/script mps.txt; motor = build/tcs_engine.txt
 -- (linhas 3..2306 de "vea hub tcs.txt", sem WindUI, sem painel de keybinds e sem icone).
 -- Reexecutar mata a instancia anterior (TCS.stop e _G.Wyse.isTCS.unload).
@@ -5897,6 +5898,507 @@ end
 		}))
 		diveCard:Keybind("Legit Dive Key", { default = nil, mode = "Toggle", sync = legitCtrl })
 
+		-- ======================== TELEGUIADO (chute guiado) ========================
+		-- Porte do chute teleguiado do EMF para o motor TCS: detecta o BodyVelocity do
+		-- chute (nome = lp.Name, >= 45 studs/s) em qualquer bola isb e dirige a bola
+		-- pela propria BodyVelocity do chute ate um ponto dentro de um dos gols do
+		-- mapa ativo (o jogo limpa qualquer mover extra posto na bola em ~1 frame).
+		local gd = {
+			on = false, OnlyShoot = false, Goal = "Auto", Corner = "Auto", Traj = "Normal",
+			Power = 1.0, MaxSpeed = 200, Curve = 0, CurveRight = false, Arc = 0,
+			Hold = false, HoldTime = 5.0, AimY = 5.0, Verbose = false,
+		}
+		local Gd = {
+			BASE_SPEED = 120, GOAL_INSET = 1.2, MAX_FLIGHT = 6, KICK_SPEED = 45,
+			CORNER_INSET = 2.2, MAX_FORCE = Vector3.new(1e6, 1e6, 1e6),
+			TRICKS = { "Normal", "Slingshot", "Boomerang", "Helice", "Zigue-zague", "Pulos" },
+		}
+		local function gdLog(...)
+			if gd.Verbose then print("[TCS/Teleguiado]", ...) end
+		end
+		-- AABB no mundo de uma BasePart (as parts dos gols sao rotacionadas em X/Y)
+		local function goalAABB(part)
+			local cf, sz = part.CFrame, part.Size
+			local r, u, l, p = cf.RightVector, cf.UpVector, cf.LookVector, cf.Position
+			local hx = (math.abs(r.X) * sz.X + math.abs(u.X) * sz.Y + math.abs(l.X) * sz.Z) * 0.5
+			local hy = (math.abs(r.Y) * sz.X + math.abs(u.Y) * sz.Y + math.abs(l.Y) * sz.Z) * 0.5
+			local hz = (math.abs(r.Z) * sz.X + math.abs(u.Z) * sz.Y + math.abs(l.Z) * sz.Z) * 0.5
+			return p.X - hx, p.X + hx, p.Y - hy, p.Y + hy, p.Z - hz, p.Z + hz
+		end
+		-- Mapa ativo: filho direto do Workspace com Goal1 e Goal2 BasePart. Prefere o que
+		-- tem part visivel (so um mapa fica visivel por vez), senao o de mais BaseParts
+		-- visiveis, senao o mais perto da bola.
+		local function mapVisible(c, grass)
+			if grass and grass:IsA("BasePart") and (grass.Transparency < 0.99 or grass.CanCollide) then return true end
+			local n = 0
+			for _, d in ipairs(c:GetDescendants()) do
+				if d:IsA("BasePart") and d.Transparency < 0.99 then
+					n = n + 1
+					if n >= 6 then return true end
+				end
+			end
+			return false
+		end
+		local function buildMap(c, g1, g2)
+			local _, _, _, _, z0, z1 = goalAABB(g1)
+			local _, _, _, _, w0, w1 = goalAABB(g2)
+			local minus, plus = g1, g2
+			if (z0 + z1) > (w0 + w1) then minus, plus = g2, g1 end
+			local function mk(part, isMinus)
+				local x0, x1, y0, y1, m0, m1 = goalAABB(part)
+				return {
+					x = (x0 + x1) * 0.5, xmin = x0, xmax = x1,
+					yBase = y0, yTop = y1, height = y1 - y0,
+					mouth = isMinus and m1 or m0,
+					dir = isMinus and -1 or 1,
+					label = isMinus and "Goal -Z" or "Goal +Z",
+				}
+			end
+			local m = { folder = c, gMinus = mk(minus, true), gPlus = mk(plus, false) }
+			local grass = c:FindFirstChild("Grass", true)
+			if grass and grass:IsA("BasePart") then
+				local gx0, gx1, _, gy1 = goalAABB(grass)
+				m.xMin, m.xMax, m.pitchY = gx0 + 6, gx1 - 6, gy1
+			else
+				local cx, ty = (m.gMinus.x + m.gPlus.x) * 0.5, math.min(m.gMinus.yBase, m.gPlus.yBase)
+				m.xMin, m.xMax, m.pitchY = cx - 70, cx + 70, ty
+			end
+			m.zMin, m.zMax = m.gMinus.mouth + 9, m.gPlus.mouth - 9
+			return m
+		end
+		local function findMap(ballPos)
+			local cands = {}
+			for _, c in ipairs(ws:GetChildren()) do
+				if c:IsA("Model") or c:IsA("Folder") then
+					local g1, g2 = c:FindFirstChild("Goal1", true), c:FindFirstChild("Goal2", true)
+					if g1 and g2 and g1:IsA("BasePart") and g2:IsA("BasePart") then
+						local grass = c:FindFirstChild("Grass", true)
+						if mapVisible(c, grass) then return buildMap(c, g1, g2) end
+						cands[#cands + 1] = { c = c, g1 = g1, g2 = g2 }
+					end
+				end
+			end
+			local best, bestN, bestD = nil, -1, math.huge
+			for _, k in ipairs(cands) do
+				local n = 0
+				for _, d in ipairs(k.c:GetDescendants()) do
+					if d:IsA("BasePart") and d.Transparency < 0.99 then n = n + 1 end
+				end
+				local dist = (k.g1.Position - ballPos).Magnitude
+				if n > bestN or (n == bestN and dist < bestD) then best, bestN, bestD = k, n, dist end
+			end
+			if not best then return nil end
+			return buildMap(best.c, best.g1, best.g2)
+		end
+		local function pickGoal(map, fromPos)
+			if gd.Goal == "Gol -Z" then return map.gMinus end
+			if gd.Goal == "Gol +Z" then return map.gPlus end
+			local t = lp.Team and string.lower(lp.Team.Name or "") or ""
+			if t:find("home") then return map.gPlus end
+			if t:find("away") then return map.gMinus end
+			local z = hrp and hrp.Position.Z or fromPos.Z
+			local mid = (map.gMinus.mouth + map.gPlus.mouth) * 0.5
+			return if z > mid then map.gPlus else map.gMinus
+		end
+		local function pickCornerX(goal, ballPos)
+			local lowX, highX = goal.xmin + Gd.CORNER_INSET, goal.xmax - Gd.CORNER_INSET
+			local mode = gd.Corner
+			-- atacando o gol -Z o jogador olha para -Z, entao a direita dele e +X
+			local rightIsHigh = goal.dir == -1
+			if mode == "Poste esquerdo" then return rightIsHigh and lowX or highX end
+			if mode == "Poste direito" then return rightIsHigh and highX or lowX end
+			if mode == "Centro" then return goal.x end
+			local nearX, nearD = nil, math.huge
+			for _, pl in ipairs(plrs:GetPlayers()) do
+				if pl ~= lp then
+					local c = pl.Character
+					local hr = c and c:FindFirstChild("HumanoidRootPart")
+					if hr then
+						local pos = hr.Position
+						if math.abs(pos.Z - goal.mouth) <= 18 and pos.X >= goal.xmin - 8 and pos.X <= goal.xmax + 8 then
+							local d = math.abs(pos.X - goal.x)
+							if d < nearD then nearD, nearX = d, pos.X end
+						end
+					end
+				end
+			end
+			if nearX then return if nearX > goal.x then lowX else highX end
+			return if ballPos.X < goal.x then highX else lowX
+		end
+		local function cruiseSpeed(D)
+			local speed = Gd.BASE_SPEED * (tonumber(gd.Power) or 1)
+			if speed ~= speed then speed = Gd.BASE_SPEED end
+			speed = math.clamp(speed, 35, gd.MaxSpeed)
+			if D < 30 then speed = math.min(speed, math.max(40, D / 0.22)) end
+			return speed
+		end
+		local function signedBend()
+			local bend = tonumber(gd.Curve) or 0
+			if not gd.CurveRight then bend = -bend end
+			return bend
+		end
+		-- Ponto da trajetoria no progresso s (0 = origem, 1 = alvo): arco senoidal
+		-- lateral (desvio 0 nas pontas, bend studs no meio) + arc vertical.
+		local function pathPoint(g, s)
+			local pt = g.start:Lerp(g.target, s)
+			if g.bend ~= 0 then pt = pt + g.right * (g.bend * math.sin(math.pi * s)) end
+			if g.arc ~= 0 then pt = pt + Vector3.new(0, g.arc * math.sin(math.pi * s), 0) end
+			return pt
+		end
+		-- Catmull-Rom pelos pontos de controle (pontas duplicadas).
+		local function catmull(pts, u)
+			local n = #pts
+			if n < 2 then return pts[1] or Vector3.new(0, 0, 0) end
+			local f = math.clamp(u, 0, 1) * (n - 1)
+			local i = math.min(math.floor(f) + 1, n - 1)
+			local t = f - (i - 1)
+			local p0, p1, p2, p3 = pts[math.max(i - 1, 1)], pts[i], pts[i + 1], pts[math.min(i + 2, n)]
+			local t2 = t * t
+			local t3 = t2 * t
+			return (p1 * 2 + (p2 - p0) * t + (p0 * 2 - p1 * 5 + p2 * 4 - p3) * t2 + (p1 * 3 - p0 - p2 * 3 + p3) * t3) * 0.5
+		end
+		-- Ponto no campo do mapa ativo: X dado, Y dado, Z recuado backDist a partir do
+		-- alvo (lado do campo), clampado pra nao sair da quadra nem entrar no gol.
+		local function fieldPoint(map, target, axis, backDist, x, y)
+			local z = target.Z - axis.Z * backDist
+			return Vector3.new(math.clamp(x, map.xMin, map.xMax), y, math.clamp(z, map.zMin, map.zMax))
+		end
+		-- teto acima do alvo: o Boomerang sobe ate pitchY+66, mas para abaixo do teto
+		local function roofAt(map, x, z, ignore)
+			local ok, hit = pcall(function()
+				local rp = RaycastParams.new()
+				rp.FilterType = Enum.RaycastFilterType.Exclude
+				rp.FilterDescendantsInstances = { ignore }
+				local h = ws:Raycast(Vector3.new(x, map.pitchY + 2, z), Vector3.new(0, 600, 0), rp)
+				return h and h.Position.Y or nil
+			end)
+			return ok and hit or nil
+		end
+		-- Modos trick: P(u), u em [0,1], do inicio ao alvo. `speed` e a velocidade de
+		-- cruzeiro: a curva fechada (helice) abre o raio conforme a velocidade.
+		local function buildTrickPath(mode, start, target, right, axis, D, goal, bend, arc, speed, map, apexY)
+			local sY, tY = start.Y, target.Y
+			local function lift(u)
+				return if arc ~= 0 then arc * math.sin(math.pi * u) else 0
+			end
+			if mode == "Slingshot" then
+				local outX = if target.X >= goal.x then 1 else -1
+				local pts = {
+					start,
+					fieldPoint(map, target, axis, 10, target.X + outX * 30, sY + (tY - sY) * 0.35),
+					fieldPoint(map, target, axis, 75, target.X + outX * 46, sY + (tY - sY) * 0.55),
+					fieldPoint(map, target, axis, 38, target.X - outX * 18, tY + 4),
+					target,
+				}
+				return function(u)
+					local p = catmull(pts, u)
+					if bend ~= 0 then p = p + right * (bend * math.sin(math.pi * u) * 0.5) end
+					return p + Vector3.new(0, lift(u), 0)
+				end
+			elseif mode == "Boomerang" then
+				local outX = if start.X >= target.X then 1 else -1
+				local back = math.min(52, math.max(24, D * 0.24))
+				local low = math.min(map.pitchY + 26, apexY - 4)
+				local pts = {
+					start,
+					fieldPoint(map, target, axis, D + back, start.X + outX * 8, apexY),
+					fieldPoint(map, target, axis, D - math.min(40, D * 0.2), start.X - outX * 10, apexY - 2),
+					fieldPoint(map, target, axis, D * 0.30, target.X + outX * 4, low),
+					target,
+				}
+				return function(u)
+					local p = catmull(pts, u)
+					if bend ~= 0 then p = p + right * (bend * math.sin(math.pi * u) * 0.5) end
+					return p + Vector3.new(0, lift(u), 0)
+				end
+			elseif mode == "Helice" then
+				-- raio acompanha a velocidade: em velocidade alta uma helice de raio
+				-- fixo viraria um poligono de poucos vertices por volta
+				local radius = math.max(6, (speed / 60) * 2.2)
+				local rise = math.min(radius, 12)
+				return function(u)
+					local base = start:Lerp(target, u)
+					local ang = 2 * math.pi * 3 * u
+					local p = base + right * (radius * math.sin(ang))
+					return p + Vector3.new(0, rise * (1 - math.cos(ang)) + lift(u), 0)
+				end
+			elseif mode == "Zigue-zague" then
+				return function(u)
+					local base = start:Lerp(target, u)
+					local p = base + right * (14 * math.sin(4 * math.pi * u))
+					return p + Vector3.new(0, lift(u), 0)
+				end
+			elseif mode == "Pulos" then
+				return function(u)
+					local base = start:Lerp(target, u)
+					local bump = math.abs(math.sin(3 * math.pi * u)) * 7
+					local p = base + right * (bend * math.sin(math.pi * u))
+					return p + Vector3.new(0, bump + lift(u), 0)
+				end
+			end
+			return function(u)
+				return start:Lerp(target, u)
+			end
+		end
+		local function samplePath(fn, n)
+			local pts, lens = {}, { 0 }
+			local prev
+			for i = 1, n do
+				local p = fn((i - 1) / (n - 1))
+				pts[i] = p
+				if prev then lens[i] = lens[i - 1] + (p - prev).Magnitude end
+				prev = p
+			end
+			return pts, lens
+		end
+		local function pointAt(pts, lens, d)
+			local n = #pts
+			if n == 0 then return Vector3.new(0, 0, 0) end
+			if d <= 0 then return pts[1] end
+			if d >= lens[n] then return pts[n] end
+			local lo, hi = 1, n
+			while lo < hi do
+				local mid = math.floor((lo + hi) * 0.5)
+				if lens[mid] < d then lo = mid + 1 else hi = mid end
+			end
+			local d0, d1 = lens[lo - 1], lens[lo]
+			local t = if d1 > d0 then (d - d0) / (d1 - d0) else 0
+			return pts[lo - 1]:Lerp(pts[lo], t)
+		end
+		-- Indice do ponto amostrado mais proximo da bola (varredura completa: 193
+		-- pontos por Heartbeat e barato e imune a bola cortar caminho).
+		local function closestOnPath(pts, pos)
+			local best, bestD = 1, math.huge
+			for i = 1, #pts do
+				local q = pts[i]
+				local dx, dy, dz = q.X - pos.X, q.Y - pos.Y, q.Z - pos.Z
+				local d = dx * dx + dy * dy + dz * dz
+				if d < bestD then bestD, best = d, i end
+			end
+			return best
+		end
+		local guides = {}
+		local function stopGuide(g, why)
+			if g.done then return end
+			g.done = true
+			if g.conn then g.conn:Disconnect() g.conn = nil end
+			if g.touch then g.touch:Disconnect() g.touch = nil end
+			-- o guia adota a BodyVelocity do proprio chute (o jogo limpa qualquer
+			-- filho estranho da bola em ~1 frame); ao terminar, solta a bola
+			if g.bv and g.bv.Parent then g.bv:Destroy() end
+			g.bv = nil
+			if guides[g.ball] == g then guides[g.ball] = nil end
+			gdLog("guia fim (" .. tostring(why) .. ")")
+		end
+		local function stopAllGuides(why)
+			for _, g in pairs(guides) do stopGuide(g, why) end
+		end
+		-- empurra a bola: enquanto a BodyVelocity do chute existir ela e o motor
+		-- (o jogo nao reclama dela); se o jogo remover no meio do voo, escreve a
+		-- velocidade direto (funciona quando o cliente tem a posse da bola)
+		local function push(g, v)
+			local bv = g.bv
+			if bv and bv.Parent then
+				bv.MaxForce = Gd.MAX_FORCE
+				bv.Velocity = v
+			else
+				g.bv = nil
+				g.ball.AssemblyLinearVelocity = v
+			end
+		end
+		local function stepGuide(g)
+			if g.done then return end
+			if not gd.on then stopGuide(g, "desligado") return end
+			local ball = g.ball
+			if ball.Parent ~= g.balls or ball.Anchored then stopGuide(g, "bola sem controle") return end
+			-- Silent hold: a bola fica parada no ponto do chute ate holdUntil (o mover
+			-- puxa de volta se algo tirar ela do lugar e zera o giro). Quando solta, o
+			-- relogio do voo (g.started) zera junto, entao o timeout conta so o voo.
+			if g.holdUntil then
+				local now = os.clock()
+				if now < g.holdUntil then
+					push(g, (g.holdPos - ball.Position) * 15)
+					ball.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+					return
+				end
+				g.holdUntil = nil
+				g.started = now
+				gdLog("silent: hold acabou, disparando pro gol " .. g.goal.label)
+			end
+			local pos = ball.Position
+			local target = g.target
+			local dist = (target - pos).Magnitude
+			local elapsed = os.clock() - g.started
+			local idx, progress = 1, 0
+			if g.trick then
+				-- progresso = ponto mais proximo da bola na curva amostrada (corte de
+				-- curva nao desincroniza como um relogio de voo)
+				idx = closestOnPath(g.pts, pos)
+				progress = g.lens[idx] / g.total
+			end
+			-- passou do plano do alvo (ja dentro/atras da linha) ou chegou colado nele;
+			-- nos modos trick o plano so conta depois de 85% da curva
+			if dist <= 1.3 or (g.goal.dir * (pos.Z - target.Z) >= 0 and (not g.trick or progress >= 0.85)) then
+				stopGuide(g, "chegou no alvo")
+				return
+			end
+			if elapsed > (g.maxFlight or Gd.MAX_FLIGHT) then stopGuide(g, "timeout") return end
+			if g.trick then
+				-- trick: persegue o ponto da curva ~1 frame a frente (lookahead
+				-- proporcional ao deslocamento por frame em 60 Hz)
+				local look = math.clamp((g.speed / 60) * 1.15, 2.5, 14)
+				local aim = pointAt(g.pts, g.lens, math.min(g.lens[idx] + look, g.total))
+				local dir = aim - pos
+				dir = if dir.Magnitude < 1e-3 then g.axis else dir.Unit
+				push(g, dir * g.speed)
+				return
+			end
+			-- progresso = projecao horizontal da bola no eixo origem -> alvo
+			local along = (pos - g.start):Dot(g.axis)
+			local s = math.clamp(along / g.D, 0, 1)
+			local lead = math.clamp((g.speed * 0.07) / g.D, 0.02, 0.12)
+			local aim = pathPoint(g, math.min(s + lead, 1))
+			local dir = aim - pos
+			dir = if dir.Magnitude < 1e-3 then g.axis else dir.Unit
+			-- cruzeiro constante ate o alvo: sem freio na reta final, a bola entra na
+			-- velocidade cheia; o guia so para ao cruzar o plano do gol, tocar
+			-- rede/trave/gol, perder controle ou em 6 s
+			push(g, dir * g.speed)
+		end
+		local function startGuide(ball, bodyVelocity, goal, cornerX, map)
+			local old = guides[ball]
+			if old then stopGuide(old, "novo chute") end
+			local p = ball.Position
+			local aimY = math.clamp(tonumber(gd.AimY) or 5, 0.6, math.max(1, goal.height - 1.2))
+			local target = Vector3.new(cornerX, goal.yBase + aimY, goal.mouth + goal.dir * Gd.GOAL_INSET)
+			local delta = target - p
+			local D = math.sqrt(delta.X * delta.X + delta.Z * delta.Z)
+			if D < 0.75 then return false end
+			local axis = Vector3.new(delta.X / D, 0, delta.Z / D)
+			local right = Vector3.new(-axis.Z, 0, axis.X)
+			local bend = signedBend()
+			local arc = gd.Arc or 0
+			local cruise = cruiseSpeed(D)
+			local traj = gd.Traj
+			local trick = traj ~= "Normal"
+			local pts, lens, total
+			if trick then
+				local apexY = map.pitchY + 66
+				local roof = roofAt(map, target.X, target.Z, ball)
+				if roof then apexY = math.min(apexY, roof - 18) end
+				apexY = math.max(apexY, map.pitchY + 20)
+				local okPath, fn = pcall(buildTrickPath, traj, p, target, right, axis, D, goal, bend, arc, cruise, map, apexY)
+				if okPath and type(fn) == "function" then
+					pts, lens = samplePath(fn, 193)
+					total = lens[#lens]
+				end
+				if not total or total < 1 then trick, traj = false, "Normal" end
+			end
+			-- a BodyVelocity do chute (filha com o nome do jogador) e a UNICA coisa
+			-- que sobrevive na bola: o script do jogo destroe em ~1 frame qualquer
+			-- BodyVelocity/BodyForce/filho desconhecido da bola, entao o guia a adota
+			-- como motor em vez de criar um mover proprio. O BodyForce "BodyForce" do
+			-- jogo (curva do chute) fica: com MaxForce 1e6 na BV ele nao muda o voo.
+			local bv = bodyVelocity
+			bv.MaxForce = Gd.MAX_FORCE
+			bv.P = 4000
+			local holdTime = if gd.Hold then math.clamp(tonumber(gd.HoldTime) or 0, 0, 12) else 0
+			local g = {
+				ball = ball, balls = ball.Parent, goal = goal, target = target, cornerX = cornerX,
+				start = p, axis = axis, right = right, D = D, bend = bend, arc = arc, speed = cruise,
+				bv = bv, kicker = chr, trick = trick, pts = pts, lens = lens, total = total,
+				holdPos = if holdTime > 0 then p else nil,
+				holdUntil = if holdTime > 0 then os.clock() + holdTime else nil,
+				maxFlight = if trick then math.clamp((total / cruise) * 2 + 1.0, 6, 14) else Gd.MAX_FLIGHT,
+				started = os.clock(), done = false,
+			}
+			guides[ball] = g
+			if holdTime > 0 then
+				-- silent: nasce parada no ponto do chute; o empurrao sai no fim do
+				-- hold, dentro do stepGuide
+				push(g, Vector3.new(0, 0, 0))
+			else
+				local aim
+				if trick then
+					aim = pointAt(pts, lens, math.min(total, math.max(2, cruise * 0.04)))
+				else
+					local lead = math.clamp((cruise * 0.05) / D, 0.02, 0.15)
+					aim = pathPoint(g, lead)
+				end
+				local dir = aim - p
+				dir = if dir.Magnitude < 1e-3 then axis else dir.Unit
+				push(g, dir * cruise)
+			end
+			g.conn = rs.Heartbeat:Connect(function()
+				local ok, err = pcall(stepGuide, g)
+				if not ok then
+					gdLog("erro no guia: " .. tostring(err))
+					stopGuide(g, "erro")
+				end
+			end)
+			g.touch = ball.Touched:Connect(function(hit)
+				local n = hit.Name
+				if n == "Post" or n == "Net" or n == "NetGuard" or n == "Wall" or n == "Goal1" or n == "Goal2" or n == "Goal1_Zone" or n == "Goal2_Zone" then
+					stopGuide(g, n)
+					return
+				end
+				if g.holdUntil then return end
+				local model = hit:FindFirstAncestorOfClass("Model")
+				if not (model and model:FindFirstChildOfClass("Humanoid")) then return end
+				-- ignora o chutador e o personagem local; nos primeiros 0.12 s ignora
+				-- qualquer pessoa (contato residual do chute), depois so outro jogador para
+				if model == g.kicker or model == chr then return end
+				if os.clock() - g.started < 0.12 then return end
+				stopGuide(g, "jogador")
+			end)
+			gdLog(string.format(
+				"chute teleguiado [%s] -> gol %s cantoX=%.1f speed=%.0f curva=%.1f D=%.0f hold=%.1fs alvo=(%.1f, %.1f, %.1f)",
+				traj, goal.label, cornerX, cruise, bend, D, holdTime, target.X, target.Y, target.Z
+			))
+			return true
+		end
+		local function gdKick(ball, bv)
+			if gd.OnlyShoot then
+				local tool = chr and chr:FindFirstChildOfClass("Tool")
+				if not tool then return end
+				local name = tool.Name
+				if name == "Pivot" then name = tool:GetAttribute("PowerAs") or name end
+				if name ~= "Shoot" then return end
+			end
+			local p = ball.Position
+			local map = findMap(p)
+			if not map then gdLog("sem mapa com Goal1/Goal2 no Workspace") return end
+			local goal = pickGoal(map, p)
+			-- ja passou da linha do gol escolhido: nao puxa a bola pra tras
+			if goal.dir == 1 and p.Z > goal.mouth - 1.0 then return end
+			if goal.dir == -1 and p.Z < goal.mouth + 1.0 then return end
+			local cornerX = pickCornerX(goal, p)
+			local ok, res = pcall(startGuide, ball, bv, goal, cornerX, map)
+			if not ok then gdLog("erro no chute: " .. tostring(res)) end
+		end
+		local gdSeen = setmetatable({}, { __mode = "k" })
+		local gdWatch
+		local function gdStep()
+			for b in bls do
+				if b.Parent and isb(b) then
+					local bv = b:FindFirstChild(lp.Name)
+					if bv and bv:IsA("BodyVelocity") and bv.Velocity.Magnitude >= Gd.KICK_SPEED and gdSeen[b] ~= bv then
+						gdSeen[b] = bv
+						if not guides[b] then gdKick(b, bv) end
+					end
+				end
+			end
+		end
+		local function gdSync()
+			if gd.on and not gdWatch then
+				gdWatch = rs.Heartbeat:Connect(function() xpcall(gdStep, oops) end)
+			elseif not gd.on and gdWatch then
+				gdWatch:Disconnect()
+				gdWatch = nil
+				stopAllGuides("desligado")
+			end
+		end
+
 		-- ======================== SILENT AIM ========================
 		local tabAim = win:Tab("Silent Aim", "eye")
 		local passCard = tabAim:Card("Silent Aim Pass", "Corrige a direcao do passe (BodyVelocity com nome do player, >= 40 studs/s) para o aliado mais aberto", { side = "left" })
@@ -5935,6 +6437,1123 @@ end
 			default = false,
 			callback = function(v) xsflg("perfectangler", v) end,
 		}))
+
+		local guideCard = tabAim:Card("Teleguiado", "Chute guiado: quando voce chuta (BodyVelocity com o seu nome, >= 45 studs/s), a bola voa ate o canto do gol escolhido", { side = "right" })
+		local gdCtrl = track("guide", guideCard:Checkbox("Teleguiado", {
+			default = false,
+			callback = function(v)
+				gd.on = v
+				gdSync()
+			end,
+		}))
+		guideCard:Keybind("Teleguiado Key", { default = nil, mode = "Toggle", sync = gdCtrl })
+		track("guideTraj", guideCard:Dropdown("Trajectory", {
+			items = Gd.TRICKS, default = gd.Traj,
+			callback = function(_, name) gd.Traj = name end,
+		}))
+		track("guideGoal", guideCard:Dropdown("Goal", {
+			items = { "Auto", "Gol -Z", "Gol +Z" }, default = gd.Goal,
+			callback = function(_, name) gd.Goal = name end,
+		}))
+		track("guideCorner", guideCard:Dropdown("Corner", {
+			items = { "Auto", "Poste esquerdo", "Poste direito", "Centro" }, default = gd.Corner,
+			callback = function(_, name) gd.Corner = name end,
+		}))
+		track("guideAimY", guideCard:Slider("Aim Y (acima da base do gol)", {
+			min = 1, max = 11, step = 0.5, default = gd.AimY, format = "%.1f st",
+			callback = function(v) gd.AimY = v end,
+		}))
+		track("guidePower", guideCard:Slider("Power", {
+			min = 0.5, max = 3, step = 0.05, default = gd.Power, format = "%.2f x",
+			callback = function(v) gd.Power = v end,
+		}))
+		track("guideMaxSpeed", guideCard:Slider("Max Speed", {
+			min = 60, max = 600, step = 10, default = gd.MaxSpeed, format = "%.0f st/s",
+			callback = function(v) gd.MaxSpeed = v end,
+		}))
+		track("guideCurve", guideCard:Slider("Curve", {
+			min = 0, max = 40, step = 1, default = gd.Curve, format = "%.0f st",
+			callback = function(v) gd.Curve = v end,
+		}))
+		track("guideCurveRight", guideCard:Checkbox("Curve Right", {
+			default = false,
+			callback = function(v) gd.CurveRight = v end,
+		}))
+		track("guideArc", guideCard:Slider("Arc", {
+			min = 0, max = 40, step = 1, default = gd.Arc, format = "%.0f st",
+			callback = function(v) gd.Arc = v end,
+		}))
+		track("guideHold", guideCard:Checkbox("Hold (silent)", {
+			default = false,
+			callback = function(v) gd.Hold = v end,
+		}))
+		track("guideHoldTime", guideCard:Slider("Hold Time", {
+			min = 0, max = 12, step = 0.5, default = gd.HoldTime, format = "%.1f s",
+			callback = function(v) gd.HoldTime = v end,
+		}))
+		track("guideOnlyShoot", guideCard:Checkbox("Only Shoot (tool Shoot)", {
+			default = false,
+			callback = function(v) gd.OnlyShoot = v end,
+		}))
+		track("guideVerbose", guideCard:Checkbox("Verbose (log no console)", {
+			default = false,
+			callback = function(v) gd.Verbose = v end,
+		}))
+
+		-- ======================== SKIN + LISTA PRS (porte do EMF) ========================
+		-- Char Skin: copia a aparencia de outro jogador no SEU personagem (visual local)
+		local Skin = { target = nil, targetName = nil, keep = false, busy = false, pendingName = "" }
+		function Skin.resolve(text)
+			local name = tostring(text or ""):gsub("^%s+", "")
+			name = name:gsub("%s+$", "")
+			if name == "" then return nil end
+			local lower = name:lower()
+			for _, plr in ipairs(plrs:GetPlayers()) do
+				if plr.Name:lower() == lower or plr.DisplayName:lower() == lower then
+					return plr.UserId, plr.Name
+				end
+			end
+			for _, plr in ipairs(plrs:GetPlayers()) do
+				if plr.Name:lower():find(lower, 1, true) or plr.DisplayName:lower():find(lower, 1, true) then
+					return plr.UserId, plr.Name
+				end
+			end
+			local ok, id = pcall(function() return plrs:GetUserIdFromNameAsync(name) end)
+			if ok and id then return id, name end
+			if tonumber(name) then return tonumber(name), name end
+			return nil
+		end
+		local SKIN_R15_PARTS = { "Head", "UpperTorso", "LowerTorso", "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot" }
+		local function meshKey(id)
+			return tostring(id or ""):match("%d+") or ""
+		end
+		-- Troca as partes do corpo que sao diferentes (cabeca headless, pernas Korblox, pacotes)
+		function Skin.swapBody(char, hum, rig)
+			local swapped, headSwapped = 0, false
+			if hum.RigType == Enum.HumanoidRigType.R15 then
+				local neckWas = hum.RequiresNeck
+				pcall(function() hum.RequiresNeck = false end)
+				for _, name in ipairs(SKIN_R15_PARTS) do
+					local old, new = char:FindFirstChild(name), rig:FindFirstChild(name)
+					if old and new and old:IsA("MeshPart") and new:IsA("MeshPart") then
+						if meshKey(old.MeshId) ~= meshKey(new.MeshId) then
+							local clone = new:Clone()
+							for _, ch in ipairs(clone:GetChildren()) do
+								if ch:IsA("Motor6D") then ch:Destroy() end
+							end
+							for _, m in ipairs(char:GetDescendants()) do
+								if m:IsA("Motor6D") then
+									if m.Part0 == old then m.Part0 = clone end
+									if m.Part1 == old then m.Part1 = clone end
+								end
+							end
+							for _, ch in ipairs(old:GetChildren()) do
+								if ch:IsA("Motor6D") then ch.Parent = clone end
+							end
+							clone.CFrame = old.CFrame
+							clone.Anchored = false
+							clone.Parent = char
+							old:Destroy()
+							swapped = swapped + 1
+							if name == "Head" then headSwapped = true end
+						else
+							pcall(function() old.Color = new.Color end)
+						end
+					end
+				end
+				task.delay(1, function()
+					pcall(function() hum.RequiresNeck = neckWas end)
+				end)
+			else
+				-- R6: cabeca (headless etc.) = SpecialMesh da cabeca; braços/pernas de
+				-- pacote vem como CharacterMesh (copiados depois)
+				local head, newHead = char:FindFirstChild("Head"), rig:FindFirstChild("Head")
+				if head and newHead then
+					local oldMesh = head:FindFirstChildOfClass("SpecialMesh")
+					local newMesh = newHead:FindFirstChildOfClass("SpecialMesh")
+					local differs = (oldMesh == nil) ~= (newMesh == nil)
+					if oldMesh and newMesh then
+						differs = meshKey(oldMesh.MeshId) ~= meshKey(newMesh.MeshId) or oldMesh.MeshType ~= newMesh.MeshType
+							or oldMesh.Scale ~= newMesh.Scale or oldMesh.Offset ~= newMesh.Offset or meshKey(oldMesh.TextureId) ~= meshKey(newMesh.TextureId)
+					end
+					if differs then
+						if oldMesh then oldMesh:Destroy() end
+						if newMesh then newMesh:Clone().Parent = head end
+						swapped = swapped + 1
+					end
+					pcall(function() head.Transparency = newHead.Transparency end)
+				end
+				for _, name in ipairs({ "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }) do
+					local old, new = char:FindFirstChild(name), rig:FindFirstChild(name)
+					if old and new then pcall(function() old.Color = new.Color end) end
+				end
+			end
+			return swapped, headSwapped
+		end
+		-- Copia attachments que faltam (HairAttachment, HatAttachment, FaceFrontAttachment...)
+		function Skin.ensureAttachments(char, source)
+			for _, srcPart in ipairs(source:GetChildren()) do
+				if srcPart:IsA("BasePart") then
+					local mine = char:FindFirstChild(srcPart.Name)
+					if mine then
+						for _, at in ipairs(srcPart:GetChildren()) do
+							if at:IsA("Attachment") and not mine:FindFirstChild(at.Name) then
+								at:Clone().Parent = mine
+							end
+						end
+					end
+				end
+			end
+		end
+		-- Solda um acessorio que ja esta dentro do personagem: 1) attachment de mesmo
+		-- nome (HairAttachment, HatAttachment...); 2) fallback: topo da cabeca
+		function Skin.weldAccessory(char, acc)
+			local handle = acc:FindFirstChild("Handle")
+			if not handle then return false end
+			for _, ch in ipairs(handle:GetChildren()) do
+				if ch:IsA("Weld") or ch:IsA("WeldConstraint") then
+					local usable = true
+					if ch:IsA("Weld") then
+						local p0, p1 = ch.Part0, ch.Part1
+						usable = p0 ~= nil and p1 ~= nil and p0 ~= p1 and (p0 == handle or p1 == handle)
+						if usable then
+							local cur, inside = (p0 == handle) and p1 or p0, false
+							while cur do
+								if cur == char then inside = true break end
+								cur = cur.Parent
+							end
+							usable = inside
+						end
+					end
+					if usable then return true end
+					ch:Destroy()
+				end
+			end
+			-- 1) so partes do corpo: nunca soldar em outro acessorio
+			for _, at in ipairs(handle:GetChildren()) do
+				if at:IsA("Attachment") then
+					for _, part in ipairs(char:GetDescendants()) do
+						local isBody = part:IsA("BasePart") and part ~= handle
+							and not (part.Parent and part.Parent:IsA("Accoutrement"))
+						if isBody then
+							local target = part:FindFirstChild(at.Name)
+							if target and target:IsA("Attachment") then
+								local weld = Instance.new("Weld")
+								weld.Name = "AccessoryWeld"
+								weld.Part0, weld.Part1 = part, handle
+								weld.C0, weld.C1 = target.CFrame, at.CFrame
+								weld.Parent = handle
+								handle.CFrame = part.CFrame * weld.C0 * weld.C1:Inverse()
+								return true
+							end
+						end
+					end
+				end
+			end
+			-- 2) fallback: topo da cabeca
+			local head = char:FindFirstChild("Head")
+			if not head then return false end
+			local at = handle:FindFirstChildWhichIsA("Attachment")
+			local top = CFrame.new(0, head.Size.Y / 2, 0)
+			local weld = Instance.new("Weld")
+			weld.Name = "AccessoryWeld"
+			weld.Part0, weld.Part1 = head, handle
+			weld.C0 = at and (top * at.CFrame:Inverse()) or top
+			weld.C1 = CFrame.identity
+			weld.Parent = handle
+			handle.CFrame = head.CFrame * weld.C0 * weld.C1:Inverse()
+			return true
+		end
+		-- R6: clona o acessorio e solda na mao. Os welds antigos do clone apontam para a
+		-- cabeca do rig de origem (fora do workspace) e nao atuam, entao saem junto.
+		function Skin.addAccessoryR6(char, item)
+			local clone = item:Clone()
+			local handle = clone:FindFirstChild("Handle")
+			if not handle then clone:Destroy() return false, false end
+			local hadLayers = false
+			for _, ch in ipairs(handle:GetChildren()) do
+				if ch:IsA("WrapLayer") or ch:IsA("WrapTarget") then
+					ch:Destroy()
+					hadLayers = true
+				elseif ch:IsA("Weld") or ch:IsA("WeldConstraint") or ch:IsA("Motor6D") then
+					ch:Destroy()
+				end
+			end
+			handle.Anchored, handle.CanCollide, handle.Massless = false, false, true
+			handle.LocalTransparencyModifier = 0
+			clone.Parent = char
+			if not Skin.weldAccessory(char, clone) then
+				clone:Destroy()
+				return false, hadLayers
+			end
+			return true, hadLayers
+		end
+		-- ViewportFrame nao simula fisica: aplica os welds na mao antes de renderizar.
+		-- O rig de CreateHumanoidModelFromDescription ja vem com AccessoryWeld, mas o
+		-- Handle so encosta no corpo quando a fisica roda; no viewport ele fica parado
+		-- na posicao crua do template (longe do personagem) e o cabelo sai da cabeca.
+		function Skin.snapAccessoryWelds(model)
+			local snapped = 0
+			local function applyWeld(handle, weld)
+				local p0, p1 = weld.Part0, weld.Part1
+				if not p0 or not p1 or p0 == p1 then return false end
+				if p0 == handle then
+					handle.CFrame = p1.CFrame * weld.C1 * weld.C0:Inverse()
+					return true
+				elseif p1 == handle then
+					handle.CFrame = p0.CFrame * weld.C0 * weld.C1:Inverse()
+					return true
+				end
+				return false
+			end
+			local function snapHandle(handle)
+				local done = false
+				for _, ch in ipairs(handle:GetChildren()) do
+					if ch:IsA("Weld") and applyWeld(handle, ch) then done = true end
+				end
+				return done
+			end
+			for _, acc in ipairs(model:GetChildren()) do
+				if acc:IsA("Accessory") then
+					local handle = acc:FindFirstChild("Handle")
+					if handle then
+						local done = snapHandle(handle)
+						if not done and Skin.weldAccessory(model, acc) then done = snapHandle(handle) end
+						if done then snapped = snapped + 1 end
+					end
+				end
+			end
+			return snapped
+		end
+		function Skin.apply(userId)
+			local char = lp.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not hum then return false, "personagem nao encontrado" end
+			local ok, desc = pcall(function() return plrs:GetHumanoidDescriptionFromUserId(userId) end)
+			-- fonte da aparencia: rig completo montado a partir da descricao (corpo + acessorios + roupas)
+			local source, isRig = nil, false
+			if ok and desc then
+				local okR, rig = pcall(function() return plrs:CreateHumanoidModelFromDescription(desc, hum.RigType) end)
+				if okR and rig then source, isRig = rig, true end
+			end
+			if not source then
+				local okM, model = pcall(function() return plrs:GetCharacterAppearanceAsync(userId) end)
+				if okM and model then source = model end
+			end
+			if not source then
+				if ok and desc and pcall(function() hum:ApplyDescription(desc) end) then
+					return true, nil, 0, 0
+				end
+				return false, "nao consegui carregar a aparencia desse jogador"
+			end
+			pcall(function() hum:RemoveAccessories() end)
+			for _, ch in ipairs(char:GetChildren()) do
+				if ch:IsA("Accessory") or ch:IsA("Shirt") or ch:IsA("Pants") or ch:IsA("ShirtGraphic") or ch:IsA("BodyColors") or ch:IsA("CharacterMesh") then
+					ch:Destroy()
+				end
+			end
+			local swapped, headSwapped = 0, false
+			if isRig then
+				local okS, n, h = pcall(Skin.swapBody, char, hum, source)
+				if okS then swapped, headSwapped = n, h end
+			end
+			pcall(Skin.ensureAttachments, char, source)
+			local accessories, layered = 0, 0
+			for _, item in ipairs(source:GetChildren()) do
+				if item:IsA("Accessory") then
+					if hum.RigType == Enum.HumanoidRigType.R15 then
+						if pcall(function() hum:AddAccessory(item) end) then
+							accessories = accessories + 1
+						else
+							local clone = item:Clone()
+							clone.Parent = char
+							accessories = accessories + 1
+						end
+					else
+						local okAdd, hadLayers = Skin.addAccessoryR6(char, item)
+						if okAdd then
+							accessories = accessories + 1
+							if hadLayers then layered = layered + 1 end
+						end
+					end
+				elseif item:IsA("Shirt") or item:IsA("Pants") or item:IsA("ShirtGraphic") or item:IsA("BodyColors") or item:IsA("CharacterMesh") then
+					item.Parent = char
+					if item:IsA("CharacterMesh") then swapped = swapped + 1 end
+				end
+			end
+			local myHead = char:FindFirstChild("Head")
+			local newHead = source:FindFirstChild("Head")
+			if myHead and newHead and not headSwapped then
+				local newFace = newHead:FindFirstChildOfClass("Decal")
+				local oldFace = myHead:FindFirstChildOfClass("Decal")
+				if oldFace then oldFace:Destroy() end
+				if newFace then newFace:Clone().Parent = myHead end
+			end
+			return true, nil, accessories, swapped, layered
+		end
+		function Skin.run(userId, label)
+			if Skin.busy then
+				tcsNotify("Skin: aguarde, ainda aplicando a skin anterior")
+				return
+			end
+			Skin.busy = true
+			task.spawn(function()
+				local okA, a, err, count, parts, layered = pcall(Skin.apply, userId)
+				Skin.busy = false
+				local ok = okA and a
+				if not okA then err = tostring(a) end
+				local msg = ok
+					and ("Aplicada: " .. tostring(label) .. " (" .. tostring(count or 0) .. " acessorios, " .. tostring(parts or 0) .. " partes do corpo" .. ((layered or 0) > 0 and (", " .. layered .. " em camada 3D ajustados") or "") .. ")")
+					or ("Falhou: " .. tostring(err))
+				tcsNotify("Skin: " .. msg)
+			end)
+		end
+		cons[#cons + 1] = lp.CharacterAdded:Connect(function()
+			if Skin.keep and Skin.target then
+				task.wait(1.5)
+				Skin.run(Skin.target, Skin.targetName)
+			end
+		end)
+		-- Preview 3D da skin (viewport) antes de aplicar
+		function Skin.previewName(text)
+			local vp = Skin.viewport
+			if not (vp and vp.viewport and vp.viewport.Parent) then return end
+			Skin.previewToken = (Skin.previewToken or 0) + 1
+			local token = Skin.previewToken
+			task.spawn(function()
+				if tostring(text or ""):match("^%s*$") then
+					vp:SetModel(nil)
+					vp:SetText("Digite um nome e aperte Enter para ver a skin")
+					return
+				end
+				vp:SetText("carregando...")
+				local id = Skin.resolve(text)
+				if token ~= Skin.previewToken then return end
+				if not id then
+					vp:SetModel(nil)
+					vp:SetText("Jogador nao encontrado")
+					return
+				end
+				local char = lp.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local rigType = hum and hum.RigType or Enum.HumanoidRigType.R15
+				local ok, desc = pcall(function() return plrs:GetHumanoidDescriptionFromUserId(id) end)
+				local rig
+				if ok and desc then
+					local okR, r = pcall(function() return plrs:CreateHumanoidModelFromDescription(desc, rigType) end)
+					rig = okR and r or nil
+				end
+				if token ~= Skin.previewToken then
+					if rig then rig:Destroy() end
+					return
+				end
+				if not rig then
+					vp:SetModel(nil)
+					vp:SetText("Nao consegui carregar o preview")
+					return
+				end
+				for _, d in ipairs(rig:GetDescendants()) do
+					if d:IsA("BaseScript") or d:IsA("WrapLayer") then d:Destroy() end
+				end
+				for _, acc in ipairs(rig:GetChildren()) do
+					if acc:IsA("Accessory") then pcall(Skin.weldAccessory, rig, acc) end
+				end
+				Skin.snapAccessoryWelds(rig)
+				pcall(function() rig.HumanoidRootPart.Anchored = true end)
+				if token ~= Skin.previewToken then rig:Destroy() return end
+				if vp.viewport and vp.viewport.Parent then
+					vp:SetModel(rig)
+					vp:SetText("")
+				else
+					rig:Destroy()
+				end
+			end)
+		end
+		-- Jogadores do prstracker.gg (season 17) por classe e posicao (dados gerados)
+		local PRS_PLAYERS = {
+    ["X"] = {
+        ["MID"] = {
+            {"aerovah","32842961"}, {"defantastico","632590827"}, {"mezmerised","107923435"},
+        },
+        ["FWD"] = {
+            {"ElShaarawyPro","51593994"}, {"veIverde","78420202"},
+        },
+    },
+    ["S+"] = {
+        ["MID"] = {
+            {"j5mes","39693661"}, {"Vaylon","71319784"},
+        },
+        ["FWD"] = {
+            {"jessnaldo","318826640"},
+        },
+    },
+    ["S"] = {
+        ["DEF"] = {
+            {"brianbrobs","1713828103"}, {"Jack924833","1156742"}, {"Jaldini","17573238"},
+            {"k6irz","1722460591"}, {"yakarll","45731407"},
+        },
+        ["MID"] = {
+            {"AlmondMiIkJR","3899471281"}, {"fantasy111111111111","921112867"}, {"frreeezz","24863186"},
+            {"playoffskinq","43134643"}, {"RebeIinq","52639150"}, {"toiIetdoodoo","716027342"},
+            {"vnpthu","18925142"}, {"xyxyxxyxyxyxyxyxy","53227906"},
+        },
+        ["FWD"] = {
+            {"killzoneshade","3217330220"}, {"legend1nho","33849840"}, {"rightleftsent","605053496"},
+            {"taxmansato","184297807"},
+        },
+        [""] = {
+            {"DinhoXI","19679492"},
+        },
+    },
+    ["S-"] = {
+        ["DEF"] = {
+            {"airskillz","536682421"}, {"dannyvoetballer","51701280"}, {"omarclampzs","115342437"},
+            {"Ozueki","1214557337"},
+        },
+        ["MID"] = {
+            {"bruncatchingfire","48855960"}, {"madapple2","22725896"}, {"neymzrr","1236116064"},
+        },
+        ["FWD"] = {
+            {"bennasson","2119303"}, {"oxIade","77802954"}, {"y3cc","16997192"},
+        },
+    },
+    ["A+"] = {
+        ["GK"] = {
+            {"danieIfly","494397074"},
+        },
+        ["DEF"] = {
+            {"5pnf","992446378"}, {"Rodrxygoo","1881077728"},
+        },
+        ["MID"] = {
+            {"barbkoumpo","679815091"}, {"CoolBoyFromGod","71430859"}, {"wizente","521142485"},
+        },
+        ["FWD"] = {
+            {"alvarrenz","530399970"}, {"donmiago","16952631"}, {"suzukicIub","284702526"},
+        },
+        [""] = {
+            {"lopezcchi","272710461"},
+        },
+    },
+    ["A"] = {
+        ["GK"] = {
+            {"aaIper","881715846"}, {"andryypah","863367185"}, {"fazaldo","3087573928"},
+            {"josh85940","10143424"}, {"kenstegen","3238005970"}, {"wolokru","138608158"},
+        },
+        ["DEF"] = {
+            {"bogati95","30183975"}, {"cannxn","21939472"}, {"coryesta","47214331"},
+            {"diinerooo","39767232"}, {"guzuwan","139852301"}, {"hatakefenomeno","23366350"},
+            {"lillax2","100762624"}, {"Maluzur","2048704470"}, {"princessmohid","387057028"},
+            {"thixgo","98261647"}, {"thznderr","485150277"}, {"varane88743","49738208"},
+            {"zxanos","1211532328"},
+        },
+        ["MID"] = {
+            {"bestplayerinprs","89333907"}, {"brvnofalcon","74085892"}, {"FeliipeeF","191254588"},
+            {"geet121","161749386"}, {"holo","20465410"}, {"hyperekez","101867050"},
+            {"itsabooktew1","6191224390"}, {"Iuqzz","355407455"}, {"PigeonGod","54436764"},
+            {"PLAATINI","762668671"}, {"seyokani","272778962"}, {"spillable","161462222"},
+            {"talenttt","3947916"}, {"tsukitosuppon","240914790"}, {"wanvh","373447102"},
+            {"youngvampleo","909268693"}, {"yourstrulypay","5790387747"},
+        },
+        ["FWD"] = {
+            {"BaIeonic","185462239"}, {"eva1uated","34209320"}, {"flewxor","32112198"},
+            {"kadirfenomeno","1152659627"}, {"Misjudgee","682389939"},
+        },
+        [""] = {
+            {"FeIiipeeF","4421090442"}, {"hannahwells","40896160"}, {"IkerElite","61868734"},
+            {"Iopezcchi","11061310008"}, {"rnesmer","1670247"}, {"vanoista","3140954626"},
+        },
+    },
+    ["A-"] = {
+        ["GK"] = {
+            {"deadbydawnnnnnnnnnnn","7861989052"}, {"neta14251","2347258188"},
+        },
+        ["DEF"] = {
+            {"ait_g","1823727786"}, {"jogaboonito","44814684"}, {"kot66x","60505242"},
+            {"mostafa352","35662645"}, {"mvrrzk","263753523"}, {"paintbully","61178069"},
+            {"pembeIe","50828594"}, {"snowkidrocket","173193370"}, {"synccia","1081031540"},
+            {"wernahh","72604608"},
+        },
+        ["MID"] = {
+            {"holhancruyff","65535707"}, {"puyafon","516195011"}, {"sydneymerzzy","289111778"},
+        },
+        ["FWD"] = {
+            {"84077a2762","350363900"}, {"ipxord","2008067812"}, {"pIaatini","2065499994"},
+            {"spiIIable","92961430"}, {"xAsura_99","75098608"},
+        },
+        [""] = {
+            {"Pavleovic","696432304"}, {"soleoxys","1138473230"},
+        },
+    },
+    ["B+"] = {
+        ["DEF"] = {
+            {"ct3nth","585441220"}, {"exskravagant","37327842"}, {"joash1","47368856"},
+            {"markez1222","171868925"}, {"mathct17","845312395"}, {"mvrata","199263167"},
+            {"rmurzi","1433314655"}, {"savic571","1113171522"},
+        },
+        ["MID"] = {
+            {"deIIanos","1204609210"}, {"oleksnajp","76801232"}, {"olliefenomeno","547558338"},
+            {"SupaaAmazing","43238014"}, {"xslazuri","23015368"}, {"YerysStorm","1043165671"},
+        },
+        ["FWD"] = {
+            {"caltiku","2215264778"}, {"dylz571","4059967015"}, {"kruzaro","124685504"},
+            {"sorcererrrrrrrrrrr","156035668"}, {"souIarez","247665870"}, {"turkishkingvon","3067547614"},
+        },
+        [""] = {
+            {"MaanuuMineGirl","365693826"}, {"recrystallize","284982279"},
+        },
+    },
+    ["B"] = {
+        ["GK"] = {
+            {"Acizyoh","3471285288"}, {"bushik2025","4265874209"}, {"classona","2777495285"},
+            {"egginhoo","41840059"}, {"fairtachi","1876783115"}, {"hooyobeater","89771747"},
+            {"Iisandroo","3695815957"}, {"ouunas","1150417329"}, {"playoffstroopz","510689632"},
+            {"seaIita","123534659"}, {"techniccal","2253393191"}, {"veiIao","1174549599"},
+        },
+        ["DEF"] = {
+            {"abduIito","532476742"}, {"actikek","591375591"}, {"aerorvah","124984116"},
+            {"Agronomo8901","340295276"}, {"aIIstarsal","2802600589"}, {"alexxwrId","421881070"},
+            {"alyxdxx","527441601"}, {"arauxho","185466329"}, {"baIjeeet","61670153"},
+            {"chrzmo","93163230"}, {"d3seried","402480455"}, {"Direzy3K","651635911"},
+            {"disaa091","3096361280"}, {"Doctcrr","455327290"}, {"Donpolluzz","1500234495"},
+            {"DUCTIAC","1508895940"}, {"ecclusion","47216400"}, {"edvzar","229382886"},
+            {"efekkt","525665277"}, {"ellliottf","462094976"}, {"fuujimaru","1906529"},
+            {"girattiina","7491239"}, {"graduationbear5","1441666450"}, {"hesjonnytw_n","46195281"},
+            {"iIyam0nesy","51948518"}, {"ins2k","605183246"}, {"j5rdi","13140154"},
+            {"jaIennb","64036049"}, {"Jaxiferr","324464"}, {"jewnaIdo","192648561"},
+            {"jpipua","20048654"}, {"kelmi10x","1506263075"}, {"Khyor","293247588"},
+            {"kumali444","1058552373"}, {"Lejzard","16980159"}, {"luzifur","19094330"},
+            {"megutrap","1193605445"}, {"mendyfenomeno","1820541405"}, {"MlodyZielu","4193839500"},
+            {"MostHatedRef","38457451"}, {"n5ves","1262208074"}, {"ninjisso","97276240"},
+            {"njarco","202638421"}, {"poIo_g6","60727270"}, {"pret_oncio","263158499"},
+            {"R_Marquez4","63251985"}, {"roblox_user_1054819389","1054819389"}, {"sIayeerrr","325711420"},
+            {"sincerelyjays","56833043"}, {"Southparkccartman","921342624"}, {"t0fIan","535547469"},
+            {"tevvXI","26225177"}, {"TheMinecrafter2005","59819345"}, {"Tsugihaagu","100546839"},
+            {"twistza","84602843"}, {"tylrzo","246985263"}, {"unicorncartiboy67","2736222920"},
+            {"wreckz00","75302955"}, {"Xeeted","41563134"}, {"yattorei","3510065312"},
+        },
+        ["MID"] = {
+            {"abdullahtaha","122996756"}, {"aboutr3ka","140113157"}, {"aklivev","1506670"},
+            {"b9gss","806664603"}, {"BinVokrium","1213113753"}, {"deishira","1963733388"},
+            {"DeluxeBandz","593100983"}, {"dukedennis9205","382106599"}, {"dvnny1","1368803325"},
+            {"eepyfelinor","1566586793"}, {"fexzema","121634350"}, {"FinalSeasonEren","36226443"},
+            {"frimpvng","1784079664"}, {"haIessi","24130033"}, {"hiruhikoo","333331099"},
+            {"i_Sieg","150126399"}, {"k8xza","327272475"}, {"koroshuffle","1610716631"},
+            {"Kubenso","38973287"}, {"lIaavish","14113470"}, {"mahamood1","2226202447"},
+            {"MaIouda","479617705"}, {"maxnxldo","293734642"}, {"maxproflt","89940126"},
+            {"Mazadonha","1403114960"}, {"mazasaku","56055373"}, {"Mellefy","37929006"},
+            {"Mizirla","144077643"}, {"nepzos","2746834709"}, {"OssieNomae","13264355"},
+            {"pistonracer95","225314503"}, {"reIajao","163040652"}, {"rijkkq","433723900"},
+            {"RoIanheimer","324615465"}, {"rube_vn","84333690"}, {"s4nchez","78126395"},
+            {"sequ8741","1293970762"}, {"shihouuin","1331159534"}, {"syIvasco","232003366"},
+            {"tadveo","413957321"}, {"teozua","164847952"}, {"trulzoNR1","64969865"},
+            {"ttheek","51067999"}, {"uzumak6i","343620256"}, {"vaampz00","3969479946"},
+            {"vettehawqz","295970191"}, {"vexzema","508865433"}, {"vuressi","424357786"},
+            {"xenoirss","1073148459"}, {"your2slowbrev","2274256972"}, {"zentrycal","285437762"},
+            {"zswarr","208610488"}, {"zulstyy","227918140"}, {"zzTIKITAKAc","1877748980"},
+        },
+        ["FWD"] = {
+            {"3wqm","310124427"}, {"9m9b9","821613944"}, {"arsenxiks","1119578353"},
+            {"awaysera","108921612"}, {"brothermanbill4","330006033"}, {"cliqovic","46540974"},
+            {"cornziii","111729984"}, {"Daramyy","139175178"}, {"Dismalbeni","429320160"},
+            {"div1lacazette","336738828"}, {"ex_gunx","1228733218"}, {"exvione","329596309"},
+            {"ietsunaa","29571711"}, {"jeokeres","1456619123"}, {"kaanesta","1940828292"},
+            {"kuwdai","125413287"}, {"lewanvoltski","88422760"}, {"marlosic","43162112"},
+            {"OsterwoIde","257645277"}, {"Overr_Rated","25348573"}, {"PortgasDAccen","24506773"},
+            {"probatikan35","111130527"}, {"Ronalduurr","29491076"}, {"THEGRUSHER202386","2530542985"},
+            {"woxicf","2413464856"}, {"yazive","1258278144"}, {"Ziomowskii","39440702"},
+            {"Zorukiri","3490029494"},
+        },
+        [""] = {
+            {"4Maxino","269146688"}, {"aamerison","136695315"}, {"abatezua","310820147"},
+            {"AbsalomAbstract","182225982"}, {"aeroware","7732009"}, {"aerzova","394330613"},
+            {"arkeltz","506340292"}, {"Aspectiex","333838520"}, {"b5angs","1557956212"},
+            {"b6Ilhog","360710463"}, {"BaIaur","238875519"}, {"baIenzi","355865099"},
+            {"batmanguy432","41155226"}, {"blockblazer","8079"}, {"box2boxcm","3308414827"},
+            {"boywhoplayedtheharp","205214435"}, {"casabIancos","1216759533"}, {"chillthrillzbroxd","2357628292"},
+            {"chimoc846","714064102"}, {"clxnzo95","66609671"}, {"cqfwbnkr","91649386"},
+            {"CW_8","1099200747"}, {"DarkKnight_2231","1811980220"}, {"dexln","1362265087"},
+            {"dh2008","388406"}, {"doomsekkau","62871757"}, {"dreamgirlwaIIahi","1058603701"},
+            {"ecIues","412561638"}, {"F4ear1ess","862674362"}, {"fathercovats","541401079"},
+            {"FireDarkNinja123","93150295"}, {"foreverandai","27748512"}, {"frubit","301965072"},
+            {"fujisukii","3381107955"}, {"Gentusso","604796559"}, {"goatnaldo","309641652"},
+            {"guitovsky","133316806"}, {"hozla","23244172"}, {"hundredhazes","97310600"},
+            {"HunterGisi","34211010"}, {"I4zua","2594831258"}, {"idonthaveaname001001","1627077605"},
+            {"Iexuc","78823976"}, {"ii_richcoolkid","1588283204"}, {"Iockinn","1487862562"},
+            {"Iou_is","769297349"}, {"Iowskii","453175021"}, {"ivejikara","2368220213"},
+            {"jasowskii","535047567"}, {"juandsthree","1642229018"}, {"kaligoI","519225666"},
+            {"kevuyay","53469055"}, {"kwayable","34448274"}, {"Kyuvla","362753577"},
+            {"MAXVOLTAGEEEEE","3028475765"}, {"Medorya1000","1200682726"}, {"mrkeeps33","317332958"},
+            {"naxe86","158968194"}, {"nordjacky","58330570"}, {"NYANKEB","213479569"},
+            {"Omaraxoo","137188157"}, {"osshupureya","558000537"}, {"pachowilian","89860553"},
+            {"Phaazd","112674648"}, {"polishprincematisol","365251837"}, {"prodbysavo","2417281821"},
+            {"redable7","3394026886"}, {"regIorify","268384411"}, {"repsuro","156833895"},
+            {"seirosso","4011508825"}, {"shyne2202","92482487"}, {"skagtrendy","220456332"},
+            {"socitay","5199509"}, {"spiritfalI","212589788"}, {"SportCenterMain","1563441066"},
+            {"srthuurr","4616215563"}, {"sydueli","98534198"}, {"szller","61108651"},
+            {"termatioo","523627308"}, {"thomymonopoly","183384743"}, {"tysovicc","266820256"},
+            {"v4quez","3517293155"}, {"vt1e","938459266"}, {"vvw7y","4779713711"},
+            {"Vynvi","133334164"}, {"wvyvw","7279154"}, {"xFixLeox","2594033728"},
+            {"Xinigiri","19457663"}, {"y8ze","1287333585"}, {"yeezuscIub","182771042"},
+            {"Yexinano","381503053"}, {"yousef5767","69648350"}, {"yulesddeuchi","2835445348"},
+            {"zangetsuski","3410078"}, {"ze9_ryy","7649589428"}, {"zewrrle","1471690"},
+            {"zzhhbba","2205606027"},
+        },
+    },
+    ["B-"] = {
+        ["GK"] = {
+            {"aimannbv","252313289"}, {"armantinez","2615995724"}, {"cakelover58","50966085"},
+            {"CarveIa","2336969411"}, {"shimaidon","33095856"}, {"wowcash123","1318945589"},
+            {"Xyeqe","1040012457"}, {"y4chiho","1686574621"},
+        },
+        ["DEF"] = {
+            {"alexis70743","824224448"}, {"anasclamps","290203387"}, {"bananashuffleklae","679607726"},
+            {"calvadini","58045669"}, {"ELCHILENO_56789","1785234507"}, {"enturai","488627098"},
+            {"esoveIa","465889982"}, {"etzrnaI","246889842"}, {"Gattaccio88","617249032"},
+            {"guwap70","1700094250"}, {"impeccibIe","1184698213"}, {"intimidors","914273293"},
+            {"inzagqii","1430603413"}, {"jorgedani","89508705"}, {"kewpiemon","127633361"},
+            {"Kinxftw","1676591799"}, {"LunaIaaaaaaaaaaaaaaa","3294475455"}, {"mete7104","254746304"},
+            {"monki_lol","350978195"}, {"noobzivic","275622646"}, {"obafu","342115790"},
+            {"om_ena","109924985"}, {"puardiola","69953599"}, {"Runningjack7","373778346"},
+            {"sann8741","4719679007"}, {"smottii","439218621"}, {"sorcererrrrrrrrrr","649517415"},
+            {"stanvley","43580169"}, {"thunder65q","866467179"}, {"Thxmore","72816046"},
+            {"torezoi","85901387"}, {"tvyukishi","158175347"}, {"wahhthu","157822522"},
+            {"wqmh","418257196"}, {"yequz","1794239690"}, {"yezyoh","154861053"},
+            {"ypbd","418310680"},
+        },
+        ["MID"] = {
+            {"achvuo","647574866"}, {"ake9205","199968732"}, {"akumaki","47221537"},
+            {"C9eebee","3260568"}, {"cIassplayer","4727850550"}, {"flametom2","42026207"},
+            {"hawkxv","151310099"}, {"khusxnov","74285996"}, {"lewessi","34203044"},
+            {"nozaxio","2912819014"}, {"skjaer","298755103"}, {"trax22x","1362762640"},
+            {"uharryy","506695446"},
+        },
+        ["FWD"] = {
+            {"Jawad690","71165145"}, {"jewchenko","2938101088"}, {"KOBE_MODE","38460730"},
+            {"LuisSuarezHD","78742377"}, {"moreiras88","1797831551"}, {"vemoyra","25875814"},
+        },
+        [""] = {
+            {"destt_ro","73551924"}, {"huncka","745810765"}, {"melorxz","1443056032"},
+            {"SkibidiPookieDooks","36852955"}, {"zythencia","50974915"},
+        },
+    },
+    ["C+"] = {
+        ["GK"] = {
+            {"nojzibalt","4130250139"}, {"sonic2_k","1112957226"},
+        },
+        ["DEF"] = {
+            {"aci7d","150441004"}, {"augustine22922","1521724002"}, {"BlackMahrez","109744459"},
+            {"BlackNapaImHD","47855689"}, {"IIaavish","384030337"}, {"jewkeres","3005819767"},
+            {"LaPeaceeeeeeee","281308551"}, {"lyrissen","1921594049"}, {"newjjeansot5","1492752036"},
+            {"OurConsuls","122403829"},
+        },
+        ["MID"] = {
+            {"0liseh","2817696577"}, {"aouaar","85093470"}, {"dry2wet2","4793976011"},
+            {"lvan65q","165342882"}, {"metalzxs","1776868495"}, {"Remixowskii","106725058"},
+            {"screenezzi","1897833955"}, {"Sizohu","56052808"}, {"smartest010101010101","386838374"},
+            {"ss6ge","373405045"}, {"unnovic","1530542476"}, {"yazoah","1008745071"},
+            {"yxizfb7jfcrkzka3ntqs","148758678"},
+        },
+        ["FWD"] = {
+            {"bonfyz","105240067"}, {"gunmansai","2428132289"}, {"liban0250","134157081"},
+            {"playfuI00","403198729"}, {"raxz_y","3469034353"}, {"spidabobo","97850315"},
+        },
+        [""] = {
+            {"47SL_Party","1624022771"}, {"iIusionista","90677849"}, {"jayyfujisaka","1532861014"},
+            {"redsterest","546883702"}, {"slimboyfat5","198931041"}, {"zzonaeli","609973051"},
+        },
+    },
+    ["C"] = {
+        ["GK"] = {
+            {"brx2wet2","572228466"}, {"realaviyan","4030724581"}, {"wodifulbro","290102255"},
+        },
+        ["DEF"] = {
+            {"4_sd","16744283"}, {"6lubs","79426452"}, {"bemzuma","11310643"},
+            {"centerblacks","2008602662"}, {"chumbowamba","36320602"}, {"crashingstaars","300305715"},
+            {"Cruzelro","75981102"}, {"Djkembe_Mutumbo","307009253"}, {"dranktaIk","176282157"},
+            {"dreaamsmoneycanbuy","1211851907"}, {"eluunai","2213006482"}, {"ev4rn","1146608321"},
+            {"fearazaki","3957055468"}, {"I5axr","3592225707"}, {"ioxua","96528146"},
+            {"irineudosparanaue","543631910"}, {"Ithiliah","3156031704"}, {"jossinatra","146463086"},
+            {"karIsbakk","1878419184"}, {"killIIerr","895156141"}, {"kokxskii","92602984"},
+            {"lehoud","1174257129"}, {"lIlIllIllllIlII","474472571"}, {"mznnyy","70193945"},
+            {"s0I17","78809861"}, {"samxxz","23550277"}, {"sincerelyruds","81614918"},
+            {"Snip3rWeb","2563164612"}, {"Verkerz","514217001"}, {"wazhay","97384048"},
+        },
+        ["MID"] = {
+            {"3jsky","17896811"}, {"3xhor","2315115500"}, {"aboodietake6","1641490681"},
+            {"akrr18241","1046923048"}, {"angelaaItonen","469644291"}, {"ardatouchdown","3812992451"},
+            {"aurechi","198780750"}, {"bernardo1212","71165702"}, {"eternaIjoe","7431953058"},
+            {"fudges_s","1458749962"}, {"h5zard","269605147"}, {"immoniit","31026162"},
+            {"keirrdes","1741310292"}, {"ketzaki","334150621"}, {"kymenezz","1195893909"},
+            {"lsmiAli","432746377"}, {"maxijnders","573308550"}, {"n8e","663725"},
+            {"poutsiu","146932952"}, {"TempoController","70006428"}, {"VictoryFairyKarina","712740108"},
+            {"VlahoIic","79271677"}, {"vukazii","1509965672"}, {"y6yq","5536506360"},
+        },
+        ["FWD"] = {
+            {"7ornaldo","1903499785"}, {"hazuBSmith","12137884"}, {"KakaViBritannia","155194139"},
+            {"keIechii","3052214939"}, {"maguuyuki","4267044864"}, {"neonbIeuu","29575963"},
+            {"newworIdking","198436183"}, {"quincyprome","3213686249"}, {"Robbennn","32703739"},
+            {"soakje","153593634"}, {"valkjaer","36260853"}, {"xrinhoo","1198101302"},
+        },
+        [""] = {
+            {"03sdw","2846920904"}, {"0Domo1","89569790"}, {"45wakes","1916445776"},
+            {"47byx","2594267462"}, {"4Iuca","149837620"}, {"7KOZUI","523412195"},
+            {"7rxckk","180053970"}, {"9ab_d","120887100"}, {"a_963","506236503"},
+            {"adz6no","2798331827"}, {"agueIo","501238591"}, {"ahttuso","596543819"},
+            {"Alanzokas","684167107"}, {"AmoKenechi","1450158409"}, {"apitsinatra","529576092"},
+            {"arovuz","111832472"}, {"arthurnaIta","81909299"}, {"aw0ncy","5212097993"},
+            {"awakenaldo","739579129"}, {"babaIunde","386785457"}, {"Barrierzs","1192195598"},
+            {"BloodyBerin","358943978"}, {"BRQUV","36189923"}, {"bruno2311","167432597"},
+            {"bryynzoh","318151538"}, {"CaliOnTheRun","2862509961"}, {"Cam10042003","181980607"},
+            {"Camzzfr","2562543478"}, {"canceIoo","762928460"}, {"cartiIIage","1982139535"},
+            {"cCcCcRonaldocCcCc","489989899"}, {"ccssd","58356761"}, {"CHRIS1TTYT","1982706243"},
+            {"chroones","7143429746"}, {"clement6263","847969002"}, {"Cliqesired","159413423"},
+            {"coeiio65","73063274"}, {"costerani","813547808"}, {"CoxaDoidoFiuFiu","635292343"},
+            {"cubarsii","65976462"}, {"cyntheses","250398209"}, {"Danyadubh","574010852"},
+            {"davzua","4993483585"}, {"dawixvv","503387359"}, {"deuIofeuz","16898061"},
+            {"deuusoo","130182593"}, {"Dimessiez","1966633909"}, {"DivineVarious","115494415"},
+            {"domukas7","37123470"}, {"drowsyfelinor","83451472"}, {"EasyMoneyyySniperr","306662340"},
+            {"edsonsheIby","661536304"}, {"ElSalVador8978","3213752727"}, {"emir7977","125328076"},
+            {"empaeus","88977873"}, {"endlzno","992333209"}, {"fadenextdoor","3099463219"},
+            {"fferrarez","104144813"}, {"frankrioh","359919651"}, {"freezedseg","216692301"},
+            {"frogborninhell","1811803227"}, {"frutius","33298064"}, {"fuIlkrug","122420476"},
+            {"GaiaSK","128984854"}, {"Georgzaldo","222422389"}, {"gogopowerrangers447","22657998"},
+            {"gustavolarp","2868126826"}, {"hozaniii","412484203"}, {"hugonaIta","928660313"},
+            {"hugosxnchezz","348002908"}, {"HxrvingIoxzano","578683563"}, {"hzssan","123015542"},
+            {"iacf","325534470"}, {"Iawestt22","2247284315"}, {"Ieafarr","1800834754"},
+            {"ifBool","31291308"}, {"Iiltjayfan","3824129967"}, {"iLegendZico","83335404"},
+            {"Ioqawa","1066066514"}, {"isaac04br","79227465"}, {"Iuxlai","132221965"},
+            {"Iyvmic","1653674056"}, {"J_eff666","177581484"}, {"jamescobblepot","5563728430"},
+            {"jeuplier","42872"}, {"Jitslay","168097888"}, {"Jonasmago","77410028"},
+            {"Justii_n","955581320"}, {"Kaanyyz","847149648"}, {"kaguya083","139612909"},
+            {"kalirai","34004551"}, {"kenzdeunico","565138691"}, {"kinqsoI","678001938"},
+            {"klarezo","2326557703"}, {"KotTV2005","205822682"}, {"kriswoman234","953619559"},
+            {"kruijo","4163475757"}, {"kurdhaci","917084610"}, {"kyeriha","2898469109"},
+            {"lavanderia_yt","1286579348"}, {"LEEEUUHM","85775352"}, {"legalstrain","45017489"},
+            {"lerphi","592709607"}, {"lifetimedesire","1286374437"}, {"liokujin","85140554"},
+            {"lizaardu","1629600317"}, {"ltfeelsnice","677745361"}, {"lucasdibling","1986877718"},
+            {"LuqFiore","77300778"}, {"Mahlish","1478024697"}, {"manguy88","9748533"},
+            {"maqui133","134993022"}, {"marlosicX","1746505191"}, {"marqhisio","120112809"},
+            {"matderossi","1327856654"}, {"MegXI","153707361"}, {"michiestaa","151314629"},
+            {"MiyabiHoshimiFanboy","345420412"}, {"moboy177","50690891"}, {"Monopolyilter","177212133"},
+            {"Morjat1951","73963059"}, {"mugicannn","204405058"}, {"MxIongo","1565877545"},
+            {"n7shu","452817166"}, {"naijaflair","508025157"}, {"ndjoeka","50440690"},
+            {"neobarionz3","1935096837"}, {"Night_T4E","172186501"}, {"nikdinii","495213543"},
+            {"noitenalta","480727105"}, {"ogb2","367929587"}, {"onnike123","44915317"},
+            {"otoni","56621311"}, {"pareyz","118136575"}, {"peaktsu","2005782709"},
+            {"PhantomExplainer","2594128948"}, {"poIoyasi","530368122"}, {"prospectelement","85037965"},
+            {"pxdrisk","673493291"}, {"PYROSHADOWGAMER","378999307"}, {"R0S33i","102664570"},
+            {"raycajuu","2206071151"}, {"raystracks","4073882864"}, {"Rimaechu","53814266"},
+            {"rumbIefish","1641263221"}, {"ryarzi","414581999"}, {"ryaxli","424367359"},
+            {"saanqo","537133110"}, {"SAVlNU","2686961791"}, {"seguzi","102645897"},
+            {"siIveerr","1136226145"}, {"SourceKey","1609114260"}, {"SteyetNouzen","1110896348"},
+            {"swusle","6011737086"}, {"szusaro","506074085"}, {"szzymanski","4325614106"},
+            {"ThePurpIeAki","837617"}, {"todosenju","589762933"}, {"TonnStack","1107174388"},
+            {"Tr_ssard","322527754"}, {"turhanyuuuu","2064983393"}, {"untuzo","153709022"},
+            {"vaatsen","2251756522"}, {"vandebeek_6","584714155"}, {"vekftc","504325311"},
+            {"vellisoccerkid","159910682"}, {"VhesLand1","2043600104"}, {"VICTORALMEIDADOSBR","563458459"},
+            {"viskhii","2822099630"}, {"VRFINDIA","2966870860"}, {"vtknmelo","325015357"},
+            {"vuzerio","653513554"}, {"vytreal","2349144547"}, {"whereustayatoblock","1122618938"},
+            {"Wiktorrski","1633405359"}, {"xa_mes","63687941"}, {"xonork","2010829456"},
+            {"yarjtxru3ktlelrwkmqp","298372950"}, {"Yedelaieeee","1079107428"}, {"ZenoIogist","3127524694"},
+            {"zmitrovicc","1136192880"}, {"Zortexic","14572490"},
+        },
+    },
+    ["C-"] = {
+        ["GK"] = {
+            {"kyozijn","1495142108"}, {"Xyrrxx","1911540882"},
+        },
+        ["DEF"] = {
+            {"angles721s","4086889157"}, {"cakzello","1808261579"}, {"desailIly","576820923"},
+            {"entbuys","2271770952"}, {"giodearrascaeta","38362107"}, {"House77O","84992285"},
+            {"lifetimewishh","547746570"}, {"mirac7104","1215518785"}, {"motekzi","855537995"},
+            {"Mvnsif","4166174222"}, {"NewPlayer223","82794656"}, {"RayenITAMaster","342202706"},
+            {"ryley30010","923575121"}, {"Zakrzok","41910932"},
+        },
+        ["MID"] = {
+            {"BobDaBuilderYessir","3903807412"}, {"Bruno_08","124215016"}, {"farisone","97840529"},
+            {"golokonte","394354178"}, {"Ieipzig","942124230"}, {"Impppuuu","473419957"},
+            {"khoyogami","1610716033"}, {"Kluisback","1237839128"}, {"krmrsq","1165069635"},
+            {"kwaniiy","1115719345"}, {"nnanoqe","2537904424"}, {"pvsane","8200269226"},
+            {"tzrrix","462901246"}, {"youngvampmikey","143213640"},
+        },
+        ["FWD"] = {
+            {"7ugby","25407884"}, {"AlpFew","4706449351"}, {"apostoIossss","59300855"},
+            {"jriotzzz","742966016"}, {"RolonilsonShow","2760920360"}, {"staacka","1851577802"},
+        },
+        [""] = {
+            {"01001011101010101","503619891"}, {"Aikoji7","404847734"}, {"BlancInMotion","1729111197"},
+            {"cleanbaII","5501718073"}, {"ednserb","43610278"}, {"jordezzii","912941313"},
+            {"kyrell619","261033930"}, {"mvartinez","1996105554"}, {"naivoooo","62913412"},
+            {"Nessuares","2012455792"}, {"phen5m","73059356"}, {"reji6067","1629824192"},
+            {"rrvanIoo","4145800467"}, {"soIeeeed","1889796004"}, {"themightyjesse","143599840"},
+            {"TimbertoMora","3577392980"}, {"unzbIe","92610216"},
+        },
+    },
+    ["D"] = {
+        ["GK"] = {
+            {"alpifx","681563710"}, {"spazmaa","1283045410"},
+        },
+        ["DEF"] = {
+            {"17aIf","956639249"}, {"cavocic","467907689"}, {"donzaIez","185355152"},
+            {"fvzaro","3418598961"}, {"hitsugaya02","856260974"}, {"jkuz00","1606484119"},
+            {"jsIarsen","43795851"}, {"Kyushinada","487835175"}, {"Lxcko","620096531"},
+            {"meIoshira","1449259057"}, {"obashiken","3335514128"}, {"Rafo_ux","1521429053"},
+            {"srhguirassy","1499064300"}, {"SuperMunich","34131848"}, {"yamayamayamayamaaaaa","2000142932"},
+            {"yandiamondee","2783639928"}, {"YARAMAZLAR38","748342097"}, {"zirethiaa","1325115316"},
+        },
+        ["MID"] = {
+            {"11gaago","267569313"}, {"aIezive","567893644"}, {"alexkqnz","1233558151"},
+            {"axeetra","770217586"}, {"benja01020304050607","3967902107"}, {"C0MPP","1754200936"},
+            {"connvr1","2468330551"}, {"cs6h","516649961"}, {"drxmifyy","1734826392"},
+            {"ed1tors","557971819"}, {"enkideu","1691864635"}, {"fyzaaki","1218356226"},
+            {"Gedsonabim83","2671438596"}, {"gurrincha","146050755"}, {"joszello","178911095"},
+            {"lifetimerest","483405334"}, {"Loop8181","567987650"}, {"marszeIo","828343929"},
+            {"Mendikip","840513156"}, {"miiyashiro","4849475424"}, {"MrArdoth","1155105905"},
+            {"Nazotiy","822780870"}, {"phvrax","347943317"}, {"plaetini","1396395266"},
+            {"r6nard","454754499"}, {"rolafy","1085534540"}, {"sauccerez","1819275802"},
+            {"savojrr","1188870149"}, {"schneiderIin","2324393160"}, {"SieIawa","271820643"},
+            {"SrPotatoYT200","225292595"}, {"talk2themoney","1083795667"}, {"vlusto","1085097033"},
+            {"wezyri","1891971778"}, {"whzndo","4804738691"}, {"zarnessxechi","261751238"},
+            {"zedakimi","752621322"}, {"zvzvzvzvzvzvzvzvvvzv","3631206926"},
+        },
+        ["FWD"] = {
+            {"3upariu","85644690"}, {"9lNE5","412627071"}, {"aoxyyr","1928090697"},
+            {"guto65","335600768"}, {"inv9z","3102766547"}, {"kaizuuls","1713174078"},
+            {"nebozus","656596032"}, {"overscaIed","76462572"}, {"piIenzi","6065540419"},
+            {"worrde","466800320"},
+        },
+        [""] = {
+            {"1CrudZ","1133525348"}, {"2_T3","962341015"}, {"44bobz","1018405510"},
+            {"48jeffrey","145380364"}, {"8anez","1181436284"}, {"Abdallahnazm8","1142994438"},
+            {"Arthur56861712","2463122765"}, {"Asahiicus","3635109226"}, {"asap_yuri","376327768"},
+            {"baatshuayi","469428504"}, {"bananashufflesleek","527550683"}, {"bg45","1423683"},
+            {"Brupablo23","738427965"}, {"centarez","588130996"}, {"chrrisv","2040094986"},
+            {"consynz","142884456"}, {"crodieflow","1282707310"}, {"ddexvus","5501415769"},
+            {"deIajao","2666708596"}, {"duckperdue","128690115"}, {"entracting","828087769"},
+            {"ethanisloganfriend12","1562681194"}, {"Felipe0575","227931273"}, {"fiazvahh","4718583855"},
+            {"flowvezi","7143239445"}, {"foodboy56787","1521771089"}, {"foreverneyjr","860836080"},
+            {"fvnedar","5531841173"}, {"gonichiw","1387665563"}, {"gvlaso","4644312658"},
+            {"Gvsthavo","3723875574"}, {"HawkSix","9419268"}, {"Ieov7y","3294078764"},
+            {"ilIusionhills","13117348"}, {"iniszns","1420095110"}, {"Iop5nn","4929034446"},
+            {"ItsJust2Real","1282883188"}, {"jujuondabeatya","510772470"}, {"kefazu","1042012279"},
+            {"kevnaIdo","2632356406"}, {"kvy1146","4281336345"}, {"LakeZoone","4091833284"},
+            {"leathaldarxness","620152115"}, {"LebronJames24y","197739900"}, {"lentharium","1242625116"},
+            {"lndianSuperman","1216943649"}, {"Lsarfo211","980352362"}, {"maacharel","4983548150"},
+            {"Mathzxcxz","4298758141"}, {"mendzukic","2929086"}, {"MinskyUnderground","2928749475"},
+            {"mvlldini","2823216106"}, {"naruto_uzumaki1al","1564163084"}, {"nemyar","1136107"},
+            {"nokzq_xv","774347323"}, {"NovemberrRa1n","1520487926"}, {"nSussuz","1455475786"},
+            {"offgingeh","294045601"}, {"oluwatwemba","3319481782"}, {"pahtriq","108214891"},
+            {"papelforcesxd","1746312569"}, {"playoffschron","1722055455"}, {"pruj","241565075"},
+            {"QXANYY","3573935539"}, {"R3scerns","2792465500"}, {"raviotty","1449125453"},
+            {"revicts","7578758401"}, {"rmuIah","2512816955"}, {"Robby2skilled","144262552"},
+            {"rushyy0001","1763919427"}, {"s93o","610360437"}, {"ScarySqS","1208591647"},
+            {"sclaaper","5454147427"}, {"sper4nzaa","2522107885"}, {"spomiyasu","902603595"},
+            {"tottxii","1885846702"}, {"tututucaca1","319200585"}, {"visqey","5342173743"},
+            {"Vnaxooo","1122998976"}, {"vyceXIX","5056334711"}, {"xzuryphain","4605656655"},
+            {"youngvampfraag","1273389"}, {"zenndoy","1789981715"}, {"zestallas","273546366"},
+            {"zjv_e","1559198003"},
+        },
+    },
+    [""] = {
+        ["GK"] = {
+            {"axhyasudhyxav","1945306926"}, {"forzabuffon","453668650"}, {"tabaaao","1855754675"},
+            {"y8i4j","563422725"}, {"Yimazaki","25266462"},
+        },
+        ["DEF"] = {
+            {"AS4V1N","273676731"}, {"iDylPickle","49277762"}, {"inzakaramazov","311979021"},
+            {"ledasher","10601335"}, {"lowpingforwhat","291567578"}, {"Optifying","1063571"},
+            {"regiuesta","92591303"}, {"Skull44x","76239825"},
+        },
+        ["MID"] = {
+            {"deashui","3268613134"}, {"hexdini","759356460"}, {"kazpaaaa","1830142"},
+            {"mankro2xFMVPkl2","737487"}, {"pvgba","64466552"}, {"sebvou","2200358855"},
+            {"setaIon","96752133"}, {"witch00007001","498361634"},
+        },
+        ["FWD"] = {
+            {"Lusiimus","1517556111"}, {"XxNeyionXx","1265872772"},
+        },
+        [""] = {
+            {"7gustavoo","2961222040"}, {"Aiskete","2263026401"}, {"alphzai","111393980"},
+            {"AmorcitoGab","3659166611"}, {"andebruyne","1179977496"}, {"auziral","5674659534"},
+            {"baarcola","1212728820"}, {"Bacaira","1720580134"}, {"beroovic","944869997"},
+            {"bo3u","536342083"}, {"bobodadogo","44158894"}, {"boyurvhin","1321219248"},
+            {"bsenzema","1288203034"}, {"bvunou","4975470462"}, {"Cagnome","5717675456"},
+            {"CalDaDragon","2515459521"}, {"caleestics","453671133"}, {"casawoya","3371351539"},
+            {"chaamarcelo","486282143"}, {"chzrkii","106371629"}, {"cinzavyn","1112571059"},
+            {"clxdz04","7830402555"}, {"crztical","1667723757"}, {"defjester21","2123839"},
+            {"dovlier","2879022165"}, {"Elixyr","9150617"}, {"erazeigh","793350591"},
+            {"esasa3434","234562436"}, {"fcII77","2875221673"}, {"Fiberishh","1484860466"},
+            {"Fracroatia","43926708"}, {"GarganzoIIi","1741934039"}, {"goatyrell","28415998"},
+            {"goldmasteer467","1684608510"}, {"Guncius","140084311"}, {"ironfeast891","84090937"},
+            {"Jatvoh","2570796337"}, {"Jemel_W","178899174"}, {"jetsukam","1742930687"},
+            {"jordezziii","9988407331"}, {"kapshr","192845947"}, {"Kezzazr","362617752"},
+            {"kissIaand","469496306"}, {"kkoundee","556314645"}, {"klyreqq","74782071"},
+            {"kvstass","2327835245"}, {"lifetimeseek","524646791"}, {"lockwoven","1935394694"},
+            {"loedoug","541775459"}, {"lucaaaszl","3137560372"}, {"M1ro486","3925556494"},
+            {"maatthaus","3251873808"}, {"Mario_Snow","53362353"}, {"marzian241","1713516795"},
+            {"mbavppe","1508685451"}, {"MiguelCalebeGamer202","1483305422"}, {"mosquitomosquitoo","3053440004"},
+            {"neverlikeothers","583081038"}, {"o_Floor","313815619"}, {"ocelowski","352422025"},
+            {"parastasis","7676386044"}, {"passsionfruiit","2673130717"}, {"patrqk","430028290"},
+            {"Pepxovic","5175946335"}, {"phevant","5373096913"}, {"qasuuna","1297746149"},
+            {"qertyasdsa6","4745169510"}, {"Rolanheimer","7018384341"}, {"seaIito","3833932171"},
+            {"seeba74","450781572"}, {"Sirmonsee","2575232002"}, {"skyresii","2330448440"},
+            {"Tan_un","2428946684"}, {"tchouwameni","4111247156"}, {"tetsukam","3720048947"},
+            {"tuxx","522561"}, {"ukuzy","2030388540"}, {"usern9w","3834805367"},
+            {"v3Ides","3810866"}, {"wutford","182006497"}, {"XIBenXI","1362479694"},
+            {"xq6jr","10150197241"}, {"Yuqqei","4496263272"}, {"z0fun","343040781"},
+            {"z3ussjr","1911647021"}, {"zlaynop","1164496328"},
+        },
+    },
+}
+		-- Lista PRS: filtro por classe/posicao + seletor (12 por pagina) que carrega o
+		-- preview do Char Skin. Escolher um jogador preenche o campo do nome e dispara
+		-- Skin.previewName (o username do PRS e o mesmo da conta Roblox).
+		local PRS_VIEW = {
+			cls = "*", pos = "*", query = "", page = 1, pageSize = 12,
+			all = {}, labels = {}, suppress = false, dd = nil, pageText = nil,
+			classOrder = { "X", "S+", "S", "S-", "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D", "" },
+			posOrder = { "GK", "DEF", "MID", "FWD", "" },
+		}
+		function PRS_VIEW.refresh()
+			local dd = PRS_VIEW.dd
+			if not dd then return end
+			-- muta a MESMA tabela que o Card:Dropdown guardou como items
+			local items = dd.items
+			for i = #items, 1, -1 do items[i] = nil end
+			PRS_VIEW.labels = {}
+			local total = #PRS_VIEW.all
+			local pages = math.max(1, math.ceil(total / PRS_VIEW.pageSize))
+			PRS_VIEW.page = math.clamp(PRS_VIEW.page, 1, pages)
+			if total == 0 then
+				items[1] = "(nenhum jogador neste filtro)"
+			else
+				local first = (PRS_VIEW.page - 1) * PRS_VIEW.pageSize + 1
+				for i = first, math.min(first + PRS_VIEW.pageSize - 1, total) do
+					local e = PRS_VIEW.all[i]
+					local label = e.name .. "  [" .. ((e.cls ~= "" and e.cls) or "SC") .. " " .. ((e.pos ~= "" and e.pos) or "--") .. "]"
+					items[#items + 1] = label
+					PRS_VIEW.labels[label] = e
+				end
+			end
+			-- ctrl:Set ignora quando o indice ja e 1; zera o indice pra forcar o texto do campo
+			PRS_VIEW.suppress = true
+			dd.index = 0
+			pcall(function() dd:Set(1) end)
+			PRS_VIEW.suppress = false
+			if PRS_VIEW.pageText then
+				PRS_VIEW.pageText.Text = string.format("Pagina %d/%d - %d jogadores", PRS_VIEW.page, pages, total)
+			end
+		end
+		function PRS_VIEW.build()
+			local out = {}
+			local q = tostring(PRS_VIEW.query or ""):lower():match("^%s*(.-)%s*$")
+			local qId = q:match("^%d+$") and q or nil
+			for _, c in ipairs(PRS_VIEW.classOrder) do
+				if PRS_VIEW.cls == "*" or PRS_VIEW.cls == c then
+					local byPos = PRS_PLAYERS[c]
+					if byPos then
+						for _, p in ipairs(PRS_VIEW.posOrder) do
+							if PRS_VIEW.pos == "*" or PRS_VIEW.pos == p then
+								for _, row in ipairs(byPos[p] or {}) do
+									local name, id = row[1], row[2]
+									if q == "" or name:lower():find(q, 1, true) or (qId and id:sub(1, #q) == q) then
+										out[#out + 1] = { name = name, id = id, cls = c, pos = p }
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			PRS_VIEW.all = out
+			PRS_VIEW.page = 1
+			PRS_VIEW.refresh()
+		end
+
+		local tabSkin = win:Tab("Skin", "copy")
+		local skinCard = tabSkin:Card("Char Skin", "Copia a aparencia de outro jogador no SEU personagem (visual local, so voce ve) e reaplica ao renascer", { side = "left" })
+		local skinInput = track("skinUser", skinCard:Input("Nome do jogador", {
+			default = "", placeholder = "username, display name ou ID",
+			callback = function(v)
+				Skin.pendingName = v
+				Skin.previewName(v)
+			end,
+		}))
+		Skin.viewport = track("skinPreview", skinCard:Viewport({ height = 220, placeholder = "Digite um nome e aperte Enter para ver a skin" }))
+		skinCard:Button("Atualizar preview", function() Skin.previewName(skinInput:Get()) end)
+		skinCard:Button("Aplicar Skin", function()
+			local id, label = Skin.resolve(skinInput:Get())
+			if not id then
+				tcsNotify("Skin: jogador nao encontrado")
+				return
+			end
+			Skin.target, Skin.targetName = id, label
+			Skin.run(id, label)
+		end)
+		skinCard:Button("Restaurar minha skin", function()
+			Skin.target, Skin.targetName = nil, nil
+			Skin.run(lp.UserId, "minha skin")
+		end)
+		track("skinKeep", skinCard:Checkbox("Manter ao renascer", {
+			default = false,
+			callback = function(v) Skin.keep = v end,
+		}))
+
+		local prsCard = tabSkin:Card("Lista PRS", "Jogadores do prstracker.gg (season 17) por classe e posicao; escolher um preenche o nome e carrega o preview", { side = "right" })
+		track("prsClass", prsCard:Dropdown("Lista PRS - classe", {
+			items = { "Todas", "X", "S+", "S", "S-", "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D", "Sem classe" },
+			default = "Todas",
+			callback = function(_, name)
+				PRS_VIEW.cls = (name == "Todas" and "*") or (name == "Sem classe" and "") or name or "*"
+				PRS_VIEW.build()
+			end,
+		}))
+		track("prsPos", prsCard:Dropdown("Lista PRS - posicao", {
+			items = { "Todas", "GK", "DEF", "MID", "FWD", "Sem pos" },
+			default = "Todas",
+			callback = function(_, name)
+				PRS_VIEW.pos = (name == "Todas" and "*") or (name == "Sem pos" and "") or name or "*"
+				PRS_VIEW.build()
+			end,
+		}))
+		track("prsSearch", prsCard:Input("Lista PRS - buscar nome", {
+			default = "", placeholder = "parte do nome ou ID", finished = false,
+			callback = function(v)
+				PRS_VIEW.query = v
+				PRS_VIEW.build()
+			end,
+		}))
+		local prsPlayer = track("prsPlayer", prsCard:Dropdown("Lista PRS - jogador", {
+			items = { "(carregando)" }, default = 1,
+			callback = function(_, name)
+				if PRS_VIEW.suppress then return end
+				local entry = PRS_VIEW.labels[name]
+				if not entry then return end
+				skinInput:Set(entry.name, true)
+				Skin.pendingName = entry.name
+				Skin.previewName(entry.name)
+			end,
+		}))
+		PRS_VIEW.dd = prsPlayer
+		-- Card:Dropdown ignora o clique no item que ja esta marcado (Set sai quando
+		-- i == index); o refresh deixa o item 1 da pagina como atual, entao o wrapper
+		-- libera esse clique.
+		local prsPlayerSet = prsPlayer.Set
+		prsPlayer.Set = function(self, i, silent)
+			if not silent and i == self.index then self.index = 0 end
+			return prsPlayerSet(self, i, silent)
+		end
+		prsCard:Button("Lista PRS - pagina anterior", function()
+			PRS_VIEW.page = PRS_VIEW.page - 1
+			PRS_VIEW.refresh()
+		end)
+		prsCard:Button("Lista PRS - proxima pagina", function()
+			PRS_VIEW.page = PRS_VIEW.page + 1
+			PRS_VIEW.refresh()
+		end)
+		local prsPageRow = prsCard:Label("Pagina 1/1 - 0 jogadores")
+		PRS_VIEW.pageText = prsPageRow:FindFirstChildWhichIsA("TextLabel")
+		PRS_VIEW.build()
 
 		-- ======================== MISC ========================
 		local tabMisc = win:Tab("Misc", "footprints")
@@ -5979,6 +7598,9 @@ end
 			xync()
 			esp.on, trl.on = false, false
 			visSync()
+			gd.on = false
+			gdSync()
+			Skin.keep = false
 			sync()
 			for _, c in pairs(refs) do
 				if c.kind == "checkbox" then c:Set(false, true) end
@@ -5987,6 +7609,8 @@ end
 
 		stopTCS = function()
 			allOff()
+			stopAllGuides("stop")
+			Skin.keep, Skin.target, Skin.targetName = false, nil, nil
 			shd.stop()
 			spass.reset()
 			gk.stop()
@@ -6050,6 +7674,21 @@ end
 			md.p.on = refs.platform:Get()
 			do local _, pv = refs.platformPick:Get() if pv then md.p.v = pv end end
 			md.a.on, md.a.n = refs.avatar:Get(), refs.avatarName:Get()
+			gd.on = refs.guide:Get() and true or false
+			do local _, v = refs.guideTraj:Get() if v then gd.Traj = v end end
+			do local _, v = refs.guideGoal:Get() if v then gd.Goal = v end end
+			do local _, v = refs.guideCorner:Get() if v then gd.Corner = v end end
+			gd.AimY, gd.Power, gd.MaxSpeed = refs.guideAimY:Get(), refs.guidePower:Get(), refs.guideMaxSpeed:Get()
+			gd.Curve, gd.CurveRight, gd.Arc = refs.guideCurve:Get(), refs.guideCurveRight:Get(), refs.guideArc:Get()
+			gd.Hold, gd.HoldTime = refs.guideHold:Get(), refs.guideHoldTime:Get()
+			gd.OnlyShoot, gd.Verbose = refs.guideOnlyShoot:Get(), refs.guideVerbose:Get()
+			gdSync()
+			Skin.keep = refs.skinKeep:Get()
+			Skin.pendingName = refs.skinUser:Get()
+			do local _, v = refs.prsClass:Get() PRS_VIEW.cls = (v == "Todas" and "*") or (v == "Sem classe" and "") or v or "*" end
+			do local _, v = refs.prsPos:Get() PRS_VIEW.pos = (v == "Todas" and "*") or (v == "Sem pos" and "") or v or "*" end
+			PRS_VIEW.query = refs.prsSearch:Get()
+			PRS_VIEW.build()
 			sync()
 			xync()
 			if xcfg.aim then aim.save(true) end
@@ -6069,6 +7708,10 @@ end
 			config = md,
 			aim = xcfg,
 			hambolo = hcfg,
+			guide = gd,
+			guideStopAll = stopAllGuides,
+			skin = Skin,
+			prs = PRS_VIEW,
 			sync = sync,
 			aimSync = xync,
 			stop = stopTCS,

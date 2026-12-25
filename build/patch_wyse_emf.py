@@ -39,6 +39,8 @@ local EMFModule = (function()
         Corner = "Auto", -- "Auto" | "Poste 13.8" | "Poste 34.0" | "Centro" (lado X do gol)
         AimY = 5.0, -- altura do centro da bola no plano do gol (2.2 = rasteiro, 9-11 = alto)
         Arc = 0, -- altura extra no meio do voo (studs): sobe e desce ate o alvo
+        Hold = true, -- silent: segura a bola parada no lugar do chute antes de sair
+        HoldTime = 5.0, -- s parada antes de disparar pro gol
         Power = 1.0, -- multiplica a velocidade de cruzeiro base (120 studs/s)
         MaxSpeed = 200, -- teto de velocidade (studs/s)
         Curve = 0, -- desvio lateral maximo no meio do voo (studs)
@@ -385,6 +387,20 @@ local EMFModule = (function()
             stopGuide(g, "bola sem controle")
             return
         end
+        -- Silent hold: a bola fica parada no ponto do chute ate holdUntil (o mover
+        -- puxa de volta se algo tirar ela do lugar e zera o giro). Quando solta, o
+        -- relogio do voo (g.started) zera junto, entao o timeout conta so o voo.
+        if g.holdUntil then
+            local now = os.clock()
+            if now < g.holdUntil then
+                g.mover.Velocity = (g.holdPos - ball.Position) * 15
+                ball.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                return
+            end
+            g.holdUntil = nil
+            g.started = now
+            emfLog("silent: hold acabou, disparando pro gol " .. g.goal.label)
+        end
         local pos = ball.Position
         local target = g.target
         local dist = (target - pos).Magnitude
@@ -491,6 +507,7 @@ local EMFModule = (function()
         mover.P = 4000
         mover.Parent = ball
 
+        local holdTime = if emfConfig.Hold then math.clamp(tonumber(emfConfig.HoldTime) or 0, 0, 12) else 0
         local g = {
             ball = ball,
             balls = ball.Parent,
@@ -510,27 +527,35 @@ local EMFModule = (function()
             pts = pts,
             lens = lens,
             total = total,
+            holdPos = if holdTime > 0 then p else nil,
+            holdUntil = if holdTime > 0 then os.clock() + holdTime else nil,
             maxFlight = if trick then math.clamp((total / cruise) * 2 + 1.0, 6, 14) else MAX_FLIGHT,
             started = os.clock(),
             done = false,
         }
         guides[ball] = g
 
-        -- primeiro empurrao ja na direcao do ponto a frente na curva
-        local aim
-        if trick then
-            aim = pointAt(pts, lens, math.min(total, math.max(2, cruise * 0.04)))
+        if holdTime > 0 then
+            -- silent: nasce parada no ponto do chute; o empurrao sai no fim do
+            -- hold, dentro do stepGuide
+            mover.Velocity = Vector3.new(0, 0, 0)
         else
-            local lead = math.clamp((cruise * 0.05) / D, 0.02, 0.15)
-            aim = pathPoint(g, lead)
+            -- primeiro empurrao ja na direcao do ponto a frente na curva
+            local aim
+            if trick then
+                aim = pointAt(pts, lens, math.min(total, math.max(2, cruise * 0.04)))
+            else
+                local lead = math.clamp((cruise * 0.05) / D, 0.02, 0.15)
+                aim = pathPoint(g, lead)
+            end
+            local dir = aim - p
+            if dir.Magnitude < 1e-3 then
+                dir = axis
+            else
+                dir = dir.Unit
+            end
+            mover.Velocity = dir * cruise
         end
-        local dir = aim - p
-        if dir.Magnitude < 1e-3 then
-            dir = axis
-        else
-            dir = dir.Unit
-        end
-        mover.Velocity = dir * cruise
 
         g.conn = emfRun.Heartbeat:Connect(function()
             local ok, err = pcall(stepGuide, g)
@@ -543,6 +568,10 @@ local EMFModule = (function()
         g.touch = ball.Touched:Connect(function(hit)
             if hit.Name == "Post" or hit.Name == "Net" or hit.Name == "NetGuard" or hit.Name == "Wall" then
                 stopGuide(g, hit.Name)
+                return
+            end
+            if g.holdUntil then
+                -- bola parada no silent hold: contato de jogador nao cancela o chute
                 return
             end
             local model = hit:FindFirstAncestorOfClass("Model")
@@ -563,8 +592,8 @@ local EMFModule = (function()
         end)
 
         emfLog(string.format(
-            "chute teleguiado [%s] -> gol %s cantoX=%.1f speed=%.0f curva=%.1f D=%.0f alvo=(%.1f, %.1f, %.1f)",
-            traj, goal.label, cornerX, cruise, bend, D, target.X, target.Y, target.Z
+            "chute teleguiado [%s] -> gol %s cantoX=%.1f speed=%.0f curva=%.1f D=%.0f hold=%.1fs alvo=(%.1f, %.1f, %.1f)",
+            traj, goal.label, cornerX, cruise, bend, D, holdTime, target.X, target.Y, target.Z
         ))
         return true
     end
@@ -1381,6 +1410,27 @@ local EMFModule = (function()
         Tooltip = "Altura extra no meio do voo (0 = reta inclinada ate o alvo)",
         Callback = function(v)
             emfConfig.Arc = v
+            do return end
+        end,
+    })
+    shotGroup:AddToggle("EMFHoldToggle", {
+        Text = "Silent hold (bola parada antes do chute)",
+        Default = true,
+        Tooltip = "Depois do Shoot a bola fica parada no lugar do chute por Tempo parado e so entao sai pro gol escolhido; o timeout do guia so conta depois que ela sai",
+        Callback = function(on)
+            emfConfig.Hold = on
+            do return end
+        end,
+    })
+    shotGroup:AddSlider("EMFHoldTimeSlider", {
+        Text = "Tempo parado antes de sair (s)",
+        Default = 5.0,
+        Min = 0,
+        Max = 10,
+        Rounding = 1,
+        Tooltip = "Segundos que a bola fica parada no lugar do chute antes de disparar (0 = sai na hora)",
+        Callback = function(v)
+            emfConfig.HoldTime = v
             do return end
         end,
     })

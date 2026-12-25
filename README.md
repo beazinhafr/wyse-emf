@@ -2,7 +2,7 @@
 
 Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado até o gol escolhido, tipo míssil) embutida.
 
-- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal + lista PRS no Char Skin, 419.370 bytes)
+- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal + lista PRS no Char Skin, 421.747 bytes)
 - `dist/wyse_cbm.lua` — build do CBM (Wyse + HUB CBM + Char Skin/lista PRS, sem a aba EMF, 363.159 bytes)
 - `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 24.001 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → `wyse_emf.lua` local do Workspace; 8.731 bytes)
@@ -61,6 +61,7 @@ Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no v
   - **Arco (sobe e desce no meio)**: 0–8 studs de altura extra no meio do voo (padrão 0 = reta inclinada do chute até o alvo).
   - **Potência** (0,5–5,0×): multiplica a velocidade de cruzeiro base de 120 studs/s; **Velocidade máx** (60–600) é o teto (acima de ~600 studs/s a bola pode atravessar a rede). O guia **não freia**: a bola cruza o plano do gol na velocidade de cruzeiro cheia (tipo bala de sniper) e o mover é destruído ao cruzar o plano do gol/net, tocar `Post`/`Net`/`NetGuard`/`Wall`, perder controle da bola, em 6 s ou com o Silent Aim desligado.
   - **Curva** (0–30 studs): desvio lateral máximo no meio do voo (0 nas pontas, `bend` em s=0,5, 0 no alvo — a bola ainda fecha no gol); toggle de lado.
+  - **Silent hold (bola parada antes do chute)** (default on, **Tempo parado antes de sair** default 5,0 s, 0–10): depois do `Shoot` a bola fica parada no ponto do chute por esse tempo e só então sai na direção do gol escolhido, a 120 studs/s de cruzeiro; o timeout de 6 s do guia só começa a contar quando ela sai. Ver seção "Silent Hold no EMF (v1.2.10)".
   - **Trajetória da bola** (`EMF Trajetorias` → `Trajetoria da bola`): `Normal` (míssil reto/curvo de sempre), `Slingshot` (vai fundo na área perto do gol, puxa para trás e volta), `Boomerang` (chuta para trás subindo quase até o teto — ápice ~70 studs, 2–3 studs abaixo das vigas do telhado — e volta com tudo para o gol escolhido), `Helice` (espiral de 3 voltas; o raio acompanha a velocidade: 6 studs a 120, ~22 a 600), `Zigue-zague` (2 ondas laterais de 14 studs) e `Pulos` (3 saltos de 7 studs). Nos modos trick o guia persegue o ponto da curva amostrada mais próximo da bola (193 pontos, lookahead ~1 frame) em vez do relógio de voo, e o plano do gol só encerra o guia depois de 85% da curva. O `Arco` soma altura nos modos com `sin(pi*u)` e a `Curva` soma metade do desvio lateral nos modos Catmull-Rom (Slingshot/Boomerang) e vira desvio lateral total no `Pulos`.
   - O guia para ao tocar `Post`/`Net`/`NetGuard`/`Wall`, em jogador, ao perder controle da bola, em 6 s ou com o Silent Aim desligado. Contato com o próprio chutador (o `Shoot` chama `React` de dentro do `Touched` da perna, então a bola começa o guia encostada no jogador local) e com o personagem local é ignorado, e nos primeiros 0,12 s qualquer contato humano é ignorado — antes disso o `ball.Touched` matava o guia no mesmo contato do chute e a bola só saía com o empurrão raso inicial.
 - **Anti-Tackle (G)** (`EMF Anti-Tackle (G)` → `Anti-push`, `Anti-slow`, `Anti-ankle`, todos default on): corta no cliente os três efeitos do Tackle que chegam por `EMF_Gameplay.OnClientEvent` (`Pushed`/`Slow`/`Ankle`) e trava o `AnkleModule` (`Should=false`, `Humillate=noop`). Ver seção "Anti-Tackle no EMF (v1.2.8)".
@@ -84,6 +85,18 @@ O anti-tackle neutraliza os tres no cliente, sem mandar nada ao servidor e sem c
 - **Anti-ankle** (`AntiAnkle`, default on): filtra o evento `Ankle` e trava o `AnkleModule` do Backpack — `Should() = false` (o `Shoot` chama `v2:Should(n)` durante o chute e, se true, faz `v3 = false; Kick = false; v2:Humillate()`, cancelando o chute — `Shoot_Shoot.txt:285-291`) e `Humillate() = no-op`. Funciona mesmo sem `getconnections`, porque o `ankle()` do `EMF_GameplayClient` chama `Humillate()` do modulo.
 - Loop de 0.25 s reinstala o filtro se o script do jogo reconectar (respawn), re-gancha o HRP da nova personagem e pega o `AnkleModule` da vez. `unload`/`stop` desconecta as guardas, devolve as conexoes originais e restaura `Should`/`Humillate`.
 - Nao cria mover no corpo: `EMF_CharacterIntegrity` (mover esquecido > 4 s, FlyFix) e `EMF_AuditChecks`/`LOL_Client` (mover novo no personagem → `Exploit:FireServer("Inside", ...)`) ficam de fora por construcao.
+
+## Silent Hold no EMF (v1.2.10)
+
+Grupo `EMF Chute` → **Silent hold (bola parada antes do chute)** (`Hold`, default on) + **Tempo parado antes de sair (s)** (`HoldTime`, default 5,0; 0–10, passo 0,1). Muda o início do guia teleguiado (`startGuide`/`stepGuide` no `patch_wyse_emf.py`), sem remote novo e sem instância nova:
+
+- No `startGuide`, com `HoldTime > 0` o guia nasce com `holdPos = posição da bola no chute` e `holdUntil = os.clock() + HoldTime`, e o `BodyVelocity` (`EMF_AssistGuide`) nasce com `Velocity = 0` — a bola fica parada no lugar em vez de já sair no empurrão raso de 120 studs/s.
+- Todo `Heartbeat`, enquanto `os.clock() < holdUntil`, o `stepGuide` só reescreve `mover.Velocity = (holdPos - ball.Position) * 15` (se algo tira a bola do lugar, ela volta — 1 stud de desvio vira 15 studs/s de correção) e zera `AssemblyAngularVelocity`; não há `PointToObjectSpace`, nem perseguição de curva, nem avanço de relógio.
+- Ao fim do hold: `holdUntil = nil`, `started = os.clock()` (o timeout de `MAX_FLIGHT` = 6 s, e o `maxFlight` do modo trick, passam a contar só o voo) e o mesmo empurrão inicial de antes — `dir` para o primeiro ponto da curva/alvo × velocidade de cruzeiro.
+- No fim do hold a bola ainda está no ponto do chute, e o `stepGuide` cai no caminho normal (alvo, curva, arco, gol) do frame seguinte: é o mesmo chute teleguiado de sempre, só atrasado pelo tempo do hold.
+- Durante o hold, contato de jogador (`Humanoid`) não cancela o chute (o `Touched` ignora enquanto `g.holdUntil` existe); `Post`/`Net`/`NetGuard`/`Wall`, bola `Anchored`/com `wrld`/fora de `Balls`, Silent Aim desligado, `stopAllGuides` e um chute novo na mesma bola ainda encerram o guia na hora.
+- `Hold=false` ou `HoldTime=0`: comportamento antigo (empurrão imediato, `holdUntil` nil) — os dois caminhos do `startGuide` fazem o mesmo empurrão quando não há hold.
+- O log do chute ganhou o campo `hold=%.1fs`, e o fim do hold loga `silent: hold acabou, disparando pro gol <label>`.
 
 ## GK Auto (save/dive) e Ímã no EMF (v1.2.9)
 
@@ -195,10 +208,10 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 
 | arquivo | bytes | sha256 (16 primeiros) |
 |---|---|---|
-| `dist/wyse_emf.lua` | 419370 | `010215ad826a11c8` |
+| `dist/wyse_emf.lua` | 421747 | `10139ff8666a59b5` |
 | `dist/wyse_cbm.lua` | 363159 | `01247b4c8341a27b` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
 | `build/wyse_cbm.lua` | 363159 | `01247b4c8341a27b` |
-| `build/wyse_emf.lua` | 419370 | `010215ad826a11c8` |
+| `build/wyse_emf.lua` | 421747 | `10139ff8666a59b5` |
 | `build/script mps.txt` | 344700 | `9ab75e2c0cccbd6d` |
 | `loader.luau` | 8731 | gerado por `build/make_loader.py` |

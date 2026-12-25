@@ -232,15 +232,12 @@ UI = r'''
 \t\tlocal tabBola = win:Tab("Bola", "volleyball")
 
 \t\tlocal reachCtrl, infCtrl, ballReachCtrl
-\t\tlocal reachCard = tabBola:Card("Reach", "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s. Bola chutada por outro jogador (BodyVelocity de outro nome ou em voo): ima (vector magnet) adota a BV, puxa a bola para os pes e pede posse com ChangeOwner/React, em alcance de 3x o Reach Size (minimo 30)", { side = "left" })
+\t\tlocal reachCard = tabBola:Card("Reach", "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s. Pode ligar junto com o Reach Ball (os dois limites valem junto). Bola chutada por outro jogador (BodyVelocity de outro nome ou em voo): ima (vector magnet) adota a BV, puxa a bola para os pes e pede posse com ChangeOwner/React, em alcance de 3x o Reach Size (minimo 30)", { side = "left" })
 \t\treachCtrl = track("reach", reachCard:Checkbox("Reach", {
 \t\t\tdefault = false,
 \t\t\tcallback = function(v)
 \t\t\t\tmd.r.on = v
-\t\t\t\tif v then
-\t\t\t\t\tif md.r.inf then md.r.inf = false if infCtrl then infCtrl:Set(false, true) end end
-\t\t\t\t\tif md.b.on then md.b.on = false if ballReachCtrl then ballReachCtrl:Set(false, true) end end
-\t\t\t\tend
+\t\t\t\tif v and md.r.inf then md.r.inf = false if infCtrl then infCtrl:Set(false, true) end end
 \t\t\t\tsync()
 \t\t\tend,
 \t\t}))
@@ -249,10 +246,7 @@ UI = r'''
 \t\t\tdefault = false,
 \t\t\tcallback = function(v)
 \t\t\t\tmd.r.inf = v
-\t\t\t\tif v then
-\t\t\t\t\tif md.r.on then md.r.on = false if reachCtrl then reachCtrl:Set(false, true) end end
-\t\t\t\t\tif md.b.on then md.b.on = false if ballReachCtrl then ballReachCtrl:Set(false, true) end end
-\t\t\t\tend
+\t\t\t\tif v and md.r.on then md.r.on = false if reachCtrl then reachCtrl:Set(false, true) end end
 \t\t\t\tsync()
 \t\t\tend,
 \t\t}))
@@ -269,15 +263,11 @@ UI = r'''
 \t\t\tcallback = function(c, a) md.r.c, md.r.a = c, 1 - a end,
 \t\t}))
 
-\t\tlocal ballCard = tabBola:Card("Reach Ball", "Reach com o alcance e o visualizador na bola (tamanho = distancia maxima membro-bola)", { side = "left" })
+\t\tlocal ballCard = tabBola:Card("Reach Ball", "Reach com o alcance e o visualizador na bola (tamanho = distancia maxima membro-bola). Pode ficar ligado junto com o Reach: os dois limites valem ao mesmo tempo (corpo-bola <= Reach Size e membro-bola <= Ball Reach Size) e cada modo desenha o seu visualizador", { side = "left" })
 \t\tballReachCtrl = track("ballReach", ballCard:Checkbox("Ball Reach", {
 \t\t\tdefault = false,
 \t\t\tcallback = function(v)
 \t\t\t\tmd.b.on = v
-\t\t\t\tif v then
-\t\t\t\t\tif md.r.on then md.r.on = false if reachCtrl then reachCtrl:Set(false, true) end end
-\t\t\t\t\tif md.r.inf then md.r.inf = false if infCtrl then infCtrl:Set(false, true) end end
-\t\t\t\tend
 \t\t\t\tsync()
 \t\t\tend,
 \t\t}))

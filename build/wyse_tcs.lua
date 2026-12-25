@@ -3271,7 +3271,7 @@ local reachMod = {}
 do
 	local run, co, cv, rx, sp, sv = coroutine.running, rep:FindFirstChild("ChangeOwner"), rep:FindFirstChild("ChangeValue"), rep:FindFirstChild("React"), {}, {}
 	local real, wr = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
-	local oi, onc, orb, cb
+	local oi, onc, orb, orb2, cb
 	local tg, lb
 	local last, kick, snd, clm, lrx = 0, 0, 0, 0, 0
 	local lt, lr = 0, 0
@@ -3372,10 +3372,12 @@ do
 		if lb then b = lb end
 		if not b or held() then return end
 		if cfg.r.inf then return b end
-		local g, far = gap(b), true
+		-- Reach e Reach Ball ligados juntos: precisa caber nos dois limites (membro-bola e corpo-bola)
+		local g = gap(b)
+		local far = not (cfg.r.on or cfg.b.on)
 		local hot = mhot(now, b, owner(b))
-		if cfg.r.on and cfg.r.sz then far = (b.Position - hrp.Position).Magnitude > (hot and mlim(cfg.r.sz) or cfg.r.sz) end
-		if cfg.b.on and cfg.b.sz then far = g > (hot and mlim(cfg.b.sz) or cfg.b.sz) end
+		if cfg.r.on and cfg.r.sz and (b.Position - hrp.Position).Magnitude > (hot and mlim(cfg.r.sz) or cfg.r.sz) then far = true end
+		if cfg.b.on and cfg.b.sz and g > (hot and mlim(cfg.b.sz) or cfg.b.sz) then far = true end
 		if lb and g <= lr then far = false end
 		if far and mb == b then mb, mt = nil, 0 end
 		if far or g <= 2 then return end
@@ -3400,19 +3402,22 @@ do
 		if cv then pcall(function() cv:FireServer(b) end) end
 		if rx then pcall(function() rx:FireServer(b, Vector3.new(15000000, 15000000, 15000000), want) end) end
 	end
-	local function draw(b)
-		local m, at = cfg.r, hrp
-		if cfg.b.on then m, at = cfg.b, b or hrp end
-		if not (at and m.vis and m.sz) or m.a >= 1 then
-			if orb.Parent then orb.Parent = nil end
+	-- um visualizador por modo: Reach (centrado no corpo) e Reach Ball (centrado na bola) podem aparecer juntos
+	local function paint(p, m, at)
+		if not (p and at and m.vis and m.sz) or m.a >= 1 then
+			if p and p.Parent then p.Parent = nil end
 			return
 		end
 		local s = m.sz * 2
-		if orb.Size.X ~= s then orb.Size = Vector3.one * s end
-		if orb.Transparency ~= m.a then orb.Transparency = m.a end
-		if orb.Color ~= m.c then orb.Color = m.c end
-		orb.CFrame = CFrame.new(at.Position)
-		if not orb.Parent then orb.Parent = ws.CurrentCamera end
+		if p.Size.X ~= s then p.Size = Vector3.one * s end
+		if p.Transparency ~= m.a then p.Transparency = m.a end
+		if p.Color ~= m.c then p.Color = m.c end
+		p.CFrame = CFrame.new(at.Position)
+		if not p.Parent then p.Parent = ws.CurrentCamera end
+	end
+	local function draw(b)
+		paint(orb, cfg.r, cfg.r.on and hrp or nil)
+		paint(orb2, cfg.b, cfg.b.on and (b or hrp) or nil)
 	end
 	function reachMod.lend(b, till, r)
 		if lb ~= b then lt = 0 end
@@ -3453,15 +3458,20 @@ do
 		hk(false)
 		crv(false)
 	end
+	local function newOrb()
+		local p = Instance.new("Part")
+		p.Name, p.Shape, p.Material = randTag(), Enum.PartType.Ball, Enum.Material.ForceField
+		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow, p.Massless = true, false, false, false, false, true
+		return p
+	end
 	function reachMod.refresh()
 		local on = cfg.r.on or cfg.r.inf or cfg.b.on
 		if on and not orb then
-			orb = Instance.new("Part")
-			orb.Name, orb.Shape, orb.Material = randTag(), Enum.PartType.Ball, Enum.Material.ForceField
-			orb.Anchored, orb.CanCollide, orb.CanTouch, orb.CanQuery, orb.CastShadow, orb.Massless = true, false, false, false, false, true
+			orb, orb2 = newOrb(), newOrb()
 		elseif not on and orb then
 			orb:Destroy()
 			orb = nil
+			if orb2 then orb2:Destroy() orb2 = nil end
 			reachMod.stop()
 		end
 	end
@@ -5527,15 +5537,12 @@ end
 		local tabBola = win:Tab("Bola", "volleyball")
 
 		local reachCtrl, infCtrl, ballReachCtrl
-		local reachCard = tabBola:Card("Reach", "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s. Bola chutada por outro jogador (BodyVelocity de outro nome ou em voo): ima (vector magnet) adota a BV, puxa a bola para os pes e pede posse com ChangeOwner/React, em alcance de 3x o Reach Size (minimo 30)", { side = "left" })
+		local reachCard = tabBola:Card("Reach", "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s. Pode ligar junto com o Reach Ball (os dois limites valem junto). Bola chutada por outro jogador (BodyVelocity de outro nome ou em voo): ima (vector magnet) adota a BV, puxa a bola para os pes e pede posse com ChangeOwner/React, em alcance de 3x o Reach Size (minimo 30)", { side = "left" })
 		reachCtrl = track("reach", reachCard:Checkbox("Reach", {
 			default = false,
 			callback = function(v)
 				cfg.r.on = v
-				if v then
-					if cfg.r.inf then cfg.r.inf = false if infCtrl then infCtrl:Set(false, true) end end
-					if cfg.b.on then cfg.b.on = false if ballReachCtrl then ballReachCtrl:Set(false, true) end end
-				end
+				if v and cfg.r.inf then cfg.r.inf = false if infCtrl then infCtrl:Set(false, true) end end
 				sync()
 			end,
 		}))
@@ -5544,10 +5551,7 @@ end
 			default = false,
 			callback = function(v)
 				cfg.r.inf = v
-				if v then
-					if cfg.r.on then cfg.r.on = false if reachCtrl then reachCtrl:Set(false, true) end end
-					if cfg.b.on then cfg.b.on = false if ballReachCtrl then ballReachCtrl:Set(false, true) end end
-				end
+				if v and cfg.r.on then cfg.r.on = false if reachCtrl then reachCtrl:Set(false, true) end end
 				sync()
 			end,
 		}))
@@ -5564,15 +5568,11 @@ end
 			callback = function(c, a) cfg.r.c, cfg.r.a = c, 1 - a end,
 		}))
 
-		local ballCard = tabBola:Card("Reach Ball", "Reach com o alcance e o visualizador na bola (tamanho = distancia maxima membro-bola)", { side = "left" })
+		local ballCard = tabBola:Card("Reach Ball", "Reach com o alcance e o visualizador na bola (tamanho = distancia maxima membro-bola). Pode ficar ligado junto com o Reach: os dois limites valem ao mesmo tempo (corpo-bola <= Reach Size e membro-bola <= Ball Reach Size) e cada modo desenha o seu visualizador", { side = "left" })
 		ballReachCtrl = track("ballReach", ballCard:Checkbox("Ball Reach", {
 			default = false,
 			callback = function(v)
 				cfg.b.on = v
-				if v then
-					if cfg.r.on then cfg.r.on = false if reachCtrl then reachCtrl:Set(false, true) end end
-					if cfg.r.inf then cfg.r.inf = false if infCtrl then infCtrl:Set(false, true) end end
-				end
 				sync()
 			end,
 		}))

@@ -193,8 +193,8 @@ UI: `Sirocco.new({ name = "tcs", accentFrom = 4, menuKey = Enum.KeyCode.Insert, 
 
 | aba | card | opcoes | o que faz |
 |---|---|---|---|
-| Bola | Reach | Reach (+ keybind), Infinite Reach, Reach Size (0,5-100, padrao 10), Visualizer + Visualizer Color | hook em `__index` (Position) + `__namecall` (`GetPartBoundsInBox`) + `firetouchinterest` nos membros a cada 0,03 s; claim por `ChangeOwner(b, "Tackle")` (+ `ChangeValue`) quando a bola nao e sua, com throttle de 0,1 s. Bola chutada por outro jogador (`BodyVelocity` com nome diferente do seu e velocidade >= 20, ou em voo com posse rival): ima (vector magnet) adota a BV dele, forca `MaxForce = 1e7`, reescreve a `Velocity` rumo aos seus pes (25-95 studs/s), puxa `AssemblyLinearVelocity` quando a rede e sua e dispara `ChangeOwner`/`ChangeValue`/`React(b, 1.5e7, want)`, com throttle de 0,1 s; o alcance efetivo vira 3x o Reach Size (minimo 30) enquanto a bola esta quente. Nunca toca a BV com o seu nome (chute proprio fica intacto) e ignora `ReactDecline`/`DribbleDecline` no alvo. Reach x Infinite Reach x Ball Reach sao exclusivos entre si (ligar um desliga os outros com `Set(false, true)`) |
-| Bola | Reach Ball | Ball Reach (+ keybind), Ball Reach Size (0,5-100, padrao 10), Visualizer + cor | mesmo hook com o alcance/visualizador na bola (distancia maxima membro-bola) |
+| Bola | Reach | Reach (+ keybind), Infinite Reach, Reach Size (0,5-100, padrao 10), Visualizer + Visualizer Color | hook em `__index` (Position) + `__namecall` (`GetPartBoundsInBox`) + `firetouchinterest` nos membros a cada 0,03 s; claim por `ChangeOwner(b, "Tackle")` (+ `ChangeValue`) quando a bola nao e sua, com throttle de 0,1 s. Bola chutada por outro jogador (`BodyVelocity` com nome diferente do seu e velocidade >= 20, ou em voo com posse rival): ima (vector magnet) adota a BV dele, forca `MaxForce = 1e7`, reescreve a `Velocity` rumo aos seus pes (25-95 studs/s), puxa `AssemblyLinearVelocity` quando a rede e sua e dispara `ChangeOwner`/`ChangeValue`/`React(b, 1.5e7, want)`, com throttle de 0,1 s; o alcance efetivo vira 3x o Reach Size (minimo 30) enquanto a bola esta quente. Nunca toca a BV com o seu nome (chute proprio fica intacto) e ignora `ReactDecline`/`DribbleDecline` no alvo. Reach e Ball Reach podem ficar ligados ao mesmo tempo: valem os dois limites juntos (corpo-bola <= Reach Size e membro-bola <= Ball Reach Size), cada um com o seu visualizador; Infinite Reach continua exclusivo com Reach (liga-lo desliga o Reach, mas nao o Ball Reach) |
+| Bola | Reach Ball | Ball Reach (+ keybind), Ball Reach Size (0,5-100, padrao 10), Visualizer + cor | mesmo hook com o alcance/visualizador na bola (distancia maxima membro-bola); pode ficar ligado junto com o Reach (os dois limites valem ao mesmo tempo) e desenha um segundo visualizador (`orb2`) na bola |
 | Bola | Shield | Shield (+ keybind), Shield Range (2-12, padrao 7) | mantem posse: 7x `ChangeOwner` + `ChangeValue` por `TPS` dentro do raio, a cada 0,02 s |
 | Bola | Ball ESP | Ball ESP, Fill Color (alfa = opacidade), Outline Color | `Highlight` (padrao branco 50% / contorno cinza 200) com `Adornee` = bola. O jogo destroi `Highlight` filho direto da bola, entao o Highlight mora numa pasta da camera (`ws.CurrentCamera`) com `Adornee` apontando para a bola |
 | Bola | Ball Trail | Ball Trail, Trail Color, Lifetime (0,1-1,0 s, padrao 0,5) | `Trail` (`FaceCamera`, `LightEmission 1`, `LightInfluence 0`, transparencia 0,2->1, largura 1->0) com dois `Attachment` (`TCS_Trail0` em (0,0,0), `TCS_Trail1` em (0,0.5,0)). O jogo destroi `Attachment` filho da bola, entao o Trail mora num Part-ancora invisivel (0,01^3, anchored, `CanQuery=false`) na pasta da camera, com os Attachment dentro, e o CFrame do ancora segue a bola a cada Heartbeat |
@@ -307,6 +307,24 @@ Validado ao vivo no lobby (personagem R6, `MeshDLer`):
 
 Nao validado: R15 (o cliente esta R6; os ramos R15 do swapBody/AddAccessory continuam sem teste ao vivo) e a copia de avatar pela aba Misc (`ava.wear`) depois da troca para chamada com ponto.
 
+## Reach + Reach Ball juntos (v1.2.18)
+
+Antes os checkboxes eram exclusivos: ligar um desligava o outro (e o `Infinite Reach` desligava os dois) e o `pick` sobrescrevia o teste de distancia do Reach pelo do Ball Reach.
+
+- `pick` (`build/tcs_engine.txt`): `far` comeca como `not (md.r.on or md.b.on)`; com Reach ligado marca `far = true` se `(bola - hrp).Magnitude > Reach Size` e com Ball Reach ligado marca `far = true` se `gap(bola, membros) > Ball Reach Size`. Com os dois ligados o alvo so passa se caber nos **dois** limites (intersecao); com um so ligado o comportamento antigo continua identico. O `rch.lend` do GK (lb dentro de `md.g.cr`) continua vencendo o `far`. O multiplicador de bola quente (`3x`/minimo 30) vale por limite.
+- Visualizador: `rch.sync()` cria dois orbs (`orb` e `orb2`); `draw` pinta o orb no `hrp` quando `md.r.on` e o outro na bola quando `md.b.on`, entao com os dois ligados aparecem os dois ao mesmo tempo, cada um com tamanho/cor/alfa do seu card.
+- UI (`build/patch_tcs_sirocco.py`): Reach e Ball Reach nao desligam mais um ao outro. `Infinite Reach` continua desligando o `Reach` (ligar os dois nao faz sentido: Infinite ignora distancia), mas nao mexe no `Ball Reach`; com Infinite + Ball ligados o `pick` retorna a bola direto (Infinite domina).
+
+Validado ao vivo no lobby (bola `TPS` a 8,2 studs do HRP, `gap ~6,7`, `Owner = nil`, contando `ChangeOwner:FireServer` em janelas de 0,35 s):
+
+- desligados: 0 claims; Reach so (r=10, b=3): 3 claims; Ball so (r=10, b=3): 0; Ball so (r=10, b=10): 4 claims;
+- ambos (r=10, b=3): 0 claims (barrado pelo Ball); ambos (r=10, b=10): 4 claims;
+- ambos com bola a 14 studs: r=10/b=20 -> 0 claims (barrado pelo Reach); r=20/b=20 -> 4 claims;
+- checkboxes: marcar Reach nao desmarca Ball (`cfg.r.on=true`, `cfg.b.on=true`, ambos os controles `true`);
+- visualizadores com os dois ligados: 2 orbs na camera (`size=20` centrado no HRP, `size=12` centrado na bola); so Reach: 1 orb size 20; so Ball: 1 orb size 12; tudo desligado: 0 orbs;
+- Infinite + Ball: marcar Infinite desliga Reach e mantem Ball; claims disparam com a bola a 14 studs;
+- 89 flags, nenhum erro, bola e `Owner` restaurados ao estado inicial.
+
 ## Rebuild
 
 Dentro de `build/` (os patchers leem e escrevem na própria pasta):
@@ -368,11 +386,11 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 |---|---|---|
 | `dist/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
 | `dist/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
-| `dist/wyse_tcs.lua` | 349783 | `ea8749861f0c3734` |
+| `dist/wyse_tcs.lua` | 350001 | `1a807eb3f00babf2` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
 | `build/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
 | `build/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
-| `build/wyse_tcs.lua` | 349783 | `ea8749861f0c3734` |
+| `build/wyse_tcs.lua` | 350001 | `1a807eb3f00babf2` |
 | `build/script mps.txt` | 344700 | `9ab75e2c0cccbd6d` |
-| `build/tcs_engine.txt` | 76813 | `d89015b59e65841e` |
+| `build/tcs_engine.txt` | 77227 | `40a6f438194aeeaf` |
 | `loader.luau` | 9229 | gerado por `build/make_loader.py` |

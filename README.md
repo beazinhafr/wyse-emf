@@ -2,7 +2,7 @@
 
 Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado até o gol escolhido, tipo míssil) embutida.
 
-- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal + lista PRS no Char Skin, 404.325 bytes)
+- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal + lista PRS no Char Skin, 419.370 bytes)
 - `dist/wyse_cbm.lua` — build do CBM (Wyse + HUB CBM + Char Skin/lista PRS, sem a aba EMF, 363.159 bytes)
 - `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 24.001 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → `wyse_emf.lua` local do Workspace; 8.731 bytes)
@@ -64,6 +64,7 @@ Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no v
   - **Trajetória da bola** (`EMF Trajetorias` → `Trajetoria da bola`): `Normal` (míssil reto/curvo de sempre), `Slingshot` (vai fundo na área perto do gol, puxa para trás e volta), `Boomerang` (chuta para trás subindo quase até o teto — ápice ~70 studs, 2–3 studs abaixo das vigas do telhado — e volta com tudo para o gol escolhido), `Helice` (espiral de 3 voltas; o raio acompanha a velocidade: 6 studs a 120, ~22 a 600), `Zigue-zague` (2 ondas laterais de 14 studs) e `Pulos` (3 saltos de 7 studs). Nos modos trick o guia persegue o ponto da curva amostrada mais próximo da bola (193 pontos, lookahead ~1 frame) em vez do relógio de voo, e o plano do gol só encerra o guia depois de 85% da curva. O `Arco` soma altura nos modos com `sin(pi*u)` e a `Curva` soma metade do desvio lateral nos modos Catmull-Rom (Slingshot/Boomerang) e vira desvio lateral total no `Pulos`.
   - O guia para ao tocar `Post`/`Net`/`NetGuard`/`Wall`, em jogador, ao perder controle da bola, em 6 s ou com o Silent Aim desligado. Contato com o próprio chutador (o `Shoot` chama `React` de dentro do `Touched` da perna, então a bola começa o guia encostada no jogador local) e com o personagem local é ignorado, e nos primeiros 0,12 s qualquer contato humano é ignorado — antes disso o `ball.Touched` matava o guia no mesmo contato do chute e a bola só saía com o empurrão raso inicial.
 - **Anti-Tackle (G)** (`EMF Anti-Tackle (G)` → `Anti-push`, `Anti-slow`, `Anti-ankle`, todos default on): corta no cliente os três efeitos do Tackle que chegam por `EMF_Gameplay.OnClientEvent` (`Pushed`/`Slow`/`Ankle`) e trava o `AnkleModule` (`Should=false`, `Humillate=noop`). Ver seção "Anti-Tackle no EMF (v1.2.8)".
+- **GK Auto (save/dive)** (`EMF GK Auto (Save / Dive)`) e **Ímã** (`EMF Ima (puxa a bola)`): auto-save/auto-dive do goleiro pelos mesmos métodos do `ToolManagment` que a tool `Save` usa, e um ímã que puxa a bola local para o HRP. Ver seção "GK Auto e Ímã no EMF (v1.2.9)".
 - No **[CBM] HUB** (`GameId 5449948450`) tudo do CBM funciona como antes, exceto Reach/Reach Ball, que viraram só locais (ver seção "Reach no CBM"); a aba EMF não é criada.
 - Em qualquer outro jogo o Wyse abre sem a aba EMF e sem hook.
 - `_G.Wyse.unload()` desliga e restaura o `ToolManagment.React` original.
@@ -83,6 +84,39 @@ O anti-tackle neutraliza os tres no cliente, sem mandar nada ao servidor e sem c
 - **Anti-ankle** (`AntiAnkle`, default on): filtra o evento `Ankle` e trava o `AnkleModule` do Backpack — `Should() = false` (o `Shoot` chama `v2:Should(n)` durante o chute e, se true, faz `v3 = false; Kick = false; v2:Humillate()`, cancelando o chute — `Shoot_Shoot.txt:285-291`) e `Humillate() = no-op`. Funciona mesmo sem `getconnections`, porque o `ankle()` do `EMF_GameplayClient` chama `Humillate()` do modulo.
 - Loop de 0.25 s reinstala o filtro se o script do jogo reconectar (respawn), re-gancha o HRP da nova personagem e pega o `AnkleModule` da vez. `unload`/`stop` desconecta as guardas, devolve as conexoes originais e restaura `Should`/`Humillate`.
 - Nao cria mover no corpo: `EMF_CharacterIntegrity` (mover esquecido > 4 s, FlyFix) e `EMF_AuditChecks`/`LOL_Client` (mover novo no personagem → `Exploit:FireServer("Inside", ...)`) ficam de fora por construcao.
+
+## GK Auto (save/dive) e Ímã no EMF (v1.2.9)
+
+Um único loop, em `RunService.Stepped` (pré-simulação, logo depois do `RenderStepped` onde o jogo atualiza a bola e antes do passo de física), lê a bola `EMF` de `workspace.Balls` e roda o ímã e o GK a cada frame. `Stepped` é desconectado no `stop`/`unload`.
+
+### Por que pelos métodos do `ToolManagment`
+
+O save do goleiro no EMF não tem remote solto: tudo passa pelo módulo do Backpack (`decomp2/ToolManagment.txt`) e o servidor valida cada pedido (distância, cooldown, posse, `PKKicker`/`EMF_RestartSide`).
+
+- `t4.GKReact(ball, limb)` (`ToolManagment.txt:1180-1372`) — espalma/defende. Sai cedo se a bola tem `wrld`, está `Anchored`, `restartBlocked(ball)`, `PKKicker` sem `canSave`, ou `EMF_GKArea.Blocked(LocalPlayer)` (1201-1210). O membro passa por `EMF_GKSweep.ClosestLimb(Character, ball, limb)` (1218). Calcula o rebote por `lookdirection` (1280-1290) + correção do plano do gol (z ±178.946/166.953, 40 studs, fator 0.45), e chama `BallClient.claimSave(ball, membro, CFrame, clamp(sqrt(vx²+vz²)/2, 1, 60), posições, orientações, v70)` (1337-1347). `claimSave` → `requestControl(..., "NEWU GK ROACT", ...)` (`Acla_BallClient.txt:875-904`, 611-824): com posse da bola e a ≤ 7,5 studs do HRP do GK dispara `MainEvent:FireServer("NEWU GK ROACT", ...)`, senão `MainFunction:InvokeServer(...)` e espera `true`; aceito, reescreve `AssemblyLinearVelocity` da bola com `v70` e põe um `BodyVelocity` de 0,3 s (1353-1357).
+- `t4:atac(ball, pose)` (`ToolManagment.txt:1533-1874`) — encaixa a bola: `abletoreact(ball)` (1501-1505 exige `EMF` não-anchored, sem `wrld`, com `Force`/`Stop`/`BodyGyro`), `EMF_GKArea.Blocked` falso, `closeForReact(ball, true)` (≤ 7,5 studs, `Acla_BallClient.txt:40-48`) → `MainEvent:FireServer("MEGA HYPER SUPER ATAC BAL", ball, ball.CFrame, Offset, pose)` (1605-1611), senão `InvokeServer` (1613-1621). Aceito: cria o `Motor6D "wrld"` no `Torso` (1651-1656), marca `FutsalRoll.Held`, mostra o `SixSecond` da `MainUI` e solta sozinho em 6 s via `dontatac(false)` → `InvokeServer("Drop", ...)` (1846-1871, 1895). `pose` é `"High Catch"` (C0 y +3) ou `"Low Catch"` (C0 y −1,75) — 1770-1817.
+- `t4.InputDiving(true/false)` (`ToolManagment.txt:189-194`) é o "segurar o mergulho" do jogo; com `Diving` ligado, `atac` entra no ramo do dive (1769-1778) e o `wrld` faz o tween de `High/Low Catch` em vez do catch parado.
+- `EMF_HighDiveT` no `Character` (1220-1236, 1584-1600): se marcado há ≤ 1,6 s e `|v| ≥ 22`, `GKReact`/`atac` mandam `EMF_CrowdFX:FireServer("HighDiveSave", ball)` e limpam o atributo (só FX de torcida).
+
+Quem chama isso no jogo é o LocalScript da tool `Save` do GK, que não está no `decomp2`; o build chama os mesmos métodos, com os mesmos pré-requisitos.
+
+### Grupo `EMF GK Auto (Save / Dive)` (coluna esquerda)
+
+- **Auto-save (goleiro espalma)** (`GKAutoSave`, default on) → `ToolManagment.GKReact(ball, limb)`. Só com o time `…GK` (`Team.txt:12-15`: `"-Home GK"`/`"-Away GK"`), a tool `Save` na mão (ou `Pivot` com `PowerAs = "Save"`), `Scoring` ausente e a bola **vindo** para a boca do gol defendido (Home defende `z −178,9`, Away defende `z 167,0`; o time `Home` ataca `+Z` no `pickGoal`), a ≤ **Alcance do save** (default 14 studs do HRP, 5-30) e a ≥ **GKMinSpeed** 8 studs/s dentro do **GKZone** (default 46 studs da boca, 20-80). O membro é o mais próximo da bola entre `Right Arm/Left Arm/Right Leg/Left Leg/Torso/Head`.
+- **Auto-catch / auto-dive (encaixa a bola)** (`GKAutoCatch`, default on) → `t4:atac(ball, pose)`. Bola a ≤ **Alcance do encaixe** (default 7, 3-12; o jogo usa `closeForReact` 7,5) e (`incoming` ou ≤ 25 studs/s ou ≤ 4 studs do HRP). `pose = "High Catch"` se o centro da bola está > 1,5 stud acima do `Torso`, senão `"Low Catch"`. `atac` recebe `arg55 = nil`, igual à tool: segura por 6 s e solta sozinho.
+- **Auto-dive (mergulho)** (`GKAutoDive`, default on): chama `InputDiving(true)` antes do `atac` e `InputDiving(false)` 0,9 s depois (no mesmo loop); em bola ≥ 22 studs/s marca `EMF_HighDiveT = os.clock()` para o `HighDiveSave` (catch e save).
+- Sliders: **Alcance do save** (14), **Alcance do encaixe** (7), **Zona de ameaça do gol** (46), **Intervalo entre tentativas** (`GKCooldown`, 0,4 s, 0.2-1.5) — o jogo ainda tem o próprio cooldown/`ReactDecline` e o `t1[ball]` anti-spam do `requestControl` (`Acla_BallClient.txt:637-644`), então a tentativa repetida devolve `false` sem criar mover.
+
+### Grupo `EMF Ímã (puxa a bola)` (coluna direita)
+
+- **Ímã (puxa a bola pra mim)** (`Magnet`, default on): a cada `Stepped`, se a bola `EMF` está a ≤ **Raio do ímã** (default 18 studs do HRP, 4-60) e > 2 studs, e o `EMF_NetOwner` da bola é o `UserId` local (o mesmo dono que o `hasControl` do jogo exige, `Acla_BallClient.txt:36-38`), reescreve `AssemblyLinearVelocity = v:Lerp(dir * want, 1 - exp(-12·dt))` com `want = min(Velocidade máx, max(along, 0) + Força·dt)` (`MagnetPull` 90 studs/s², `MagnetMaxSpeed` 60 studs/s).
+- Não cria instância nenhuma na bola nem no personagem (é o que `EMF_CharacterIntegrity`/`EMF_AuditChecks`/`LOL_Client` vigiam): só reescreve a velocidade da bola que a física local já simula — o mesmo que o `FutsalRoll.Step` do cliente faz na bola local (`ballc.txt:105-106`).
+- Não age: em bola presa (`wrld`), ancorada, sem `Force`/`Stop`, com qualquer `BodyVelocity`/`LinearVelocity` na bola (o chute guiado `EMF_AssistGuide` não é puxado), nem em bola de outro dono — nessa o `Acla_BallSync` reescreve CFrame/velocidade todo frame (pré-simulação, `Acla_BallSync.txt:490-499`) e o servidor só aceita a posição de quem tem o controle (`SendBallPosition`, 474-481). Ou seja: o ímã só é efetivo quando a bola já é "sua" para o jogo (você tem o controle/`EMF_NetOwner`); numa bola de passe do adversário ele não faz nada.
+
+### Riscos conhecidos
+
+- `GKReact`/`atac` terminam em `MainEvent:FireServer` / `MainFunction:InvokeServer` (os mesmos de um save/catch legítimo, com o gate de distância do jogo). Se o servidor recusar, `requestControl`/`atac` retornam sem efeito; tentativa repetida a cada 0,4 s enquanto a condição valer pode contar como padrão de bot no servidor.
+- `atac` lê `LocalPlayer.Shop_Database.Miscellaneous.Ball_Animation.Data.Value` fora de `pcall` (1582): se esse caminho não existir no cliente, o erro cai no `pcall` do loop (loga `gk catch erro`) e nenhum remote sai.
 
 ## Reach no CBM (v1.2.7)
 
@@ -161,10 +195,10 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 
 | arquivo | bytes | sha256 (16 primeiros) |
 |---|---|---|
-| `dist/wyse_emf.lua` | 404325 | `0daf8b3cb93ef19b` |
+| `dist/wyse_emf.lua` | 419370 | `010215ad826a11c8` |
 | `dist/wyse_cbm.lua` | 363159 | `01247b4c8341a27b` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
 | `build/wyse_cbm.lua` | 363159 | `01247b4c8341a27b` |
-| `build/wyse_emf.lua` | 404325 | `0daf8b3cb93ef19b` |
+| `build/wyse_emf.lua` | 419370 | `010215ad826a11c8` |
 | `build/script mps.txt` | 344700 | `9ab75e2c0cccbd6d` |
 | `loader.luau` | 8731 | gerado por `build/make_loader.py` |

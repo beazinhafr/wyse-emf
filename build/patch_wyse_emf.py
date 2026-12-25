@@ -53,6 +53,21 @@ local EMFModule = (function()
         AntiPush = true,
         AntiSlow = true,
         AntiAnkle = true,
+        -- GK auto (time "-Home GK"/"-Away GK" com a tool "Save" na mao):
+        --   GKReact = espalma/defende (parry); atac = encaixa a bola (6 s)
+        GKAutoSave = true,
+        GKAutoCatch = true,
+        GKAutoDive = true, -- InputDiving(true) + EMF_HighDiveT (FX HighDiveSave)
+        GKReactRange = 14, -- studs do HRP para tentar o GKReact
+        GKCatchRange = 7, -- studs do HRP para tentar o atac (jogo usa 7.5)
+        GKZone = 46, -- bola mais longe que isso da boca do gol nao conta como ameaca
+        GKMinSpeed = 8, -- studs/s minimo para o GKReact
+        GKCooldown = 0.4, -- s entre tentativas
+        -- Ima: puxa a bola EMF pro HRP quando a fisica local e nossa
+        Magnet = true,
+        MagnetRange = 18, -- studs do HRP
+        MagnetPull = 90, -- studs/s^2
+        MagnetMaxSpeed = 60, -- teto da velocidade que o ima da a bola
     }
 
     local emfPlayers = game:GetService("Players")
@@ -861,8 +876,240 @@ local EMFModule = (function()
         end
     end)
 
+    -- ---------- [EMF GK: auto-dive / auto-save] ------------------------------
+    -- O save do goleiro no EMF passa todo pelo ToolManagment (o mesmo modulo do
+    -- hook do React, decomp2/ToolManagment.txt):
+    --   t4.GKReact(ball, limb)  (1180-1372): espalma/defende. Exige
+    --        EMF_GKArea.Blocked(LocalPlayer) falso, calcula o rebote por
+    --        lookdirection e chama BallClient.claimSave -> requestControl
+    --        "NEWU GK ROACT" (Acla_BallClient.txt:875-904) -> MainFunction:
+    --        InvokeServer; aceito o claim, poe BodyVelocity 0.3 s na bola.
+    --   t4:atac(ball, pose)     (1533-1874): encaixa a bola (Motor6D "wrld" no
+    --        Torso, solta sozinho em 6 s via dontatac). closeForReact(7.5) ->
+    --        MainEvent:FireServer("MEGA HYPER SUPER ATAC BAL"), senao
+    --        InvokeServer; pose "High Catch"/"Low Catch" (1770-1817).
+    --   t4.InputDiving(true/false) (189-194): o "segurar o mergulho" do jogo;
+    --        com Diving ligado, atac usa o ramo do dive (1769-1778).
+    -- Quem chama isso no jogo e o LocalScript da tool "Save" do GK (fora do
+    -- decomp2); aqui chamamos os mesmos metodos, so no time GK ("-Home GK"/
+    -- "-Away GK", Team.txt:12-15) e com a tool "Save" na mao. O servidor continua
+    -- validando cada pedido (distancia, cooldown, posse, PKKicker).
+    local GK_LIMBS = { "Right Arm", "Left Arm", "Right Leg", "Left Leg", "Torso", "Head" }
+    local gkState = {
+        conn = nil,
+        lastAt = 0,
+        diveUntil = 0,
+    }
+
+    -- gol defendido + nome do time + se sou GK; Home ataca +Z (pickGoal), entao
+    -- defende GOAL_HOME; Away defende GOAL_AWAY
+    local function gkGoal()
+        local team = emfLP.Team
+        local name = team and team.Name or ""
+        local isGK = string.find(name, "GK", 1, true) ~= nil
+        if string.find(name, "Home", 1, true) then
+            return GOAL_HOME, isGK
+        end
+        if string.find(name, "Away", 1, true) then
+            return GOAL_AWAY, isGK
+        end
+        return nil, false
+    end
+
+    local function gkHasTool(chr)
+        local tool = chr:FindFirstChildOfClass("Tool")
+        if not tool then
+            return false
+        end
+        local name = tool.Name
+        if name == "Pivot" then
+            name = tool:GetAttribute("PowerAs") or name
+        end
+        return name == "Save"
+    end
+
+    local function gkNearestLimb(chr, pos)
+        local best, bestD = "Torso", math.huge
+        for _, name in ipairs(GK_LIMBS) do
+            local part = chr:FindFirstChild(name)
+            local p = part and part.Position
+            if p then
+                local d = (p - pos).Magnitude
+                if d < bestD then
+                    best, bestD = name, d
+                end
+            end
+        end
+        return best
+    end
+
+    -- bola vindo para a boca do gol defendido e dentro do GKZone
+    local function gkIncoming(ball, goal)
+        local pos = ball.Position
+        local v = ball.AssemblyLinearVelocity
+        local to = Vector3.new(goal.x - pos.X, 0, goal.z - pos.Z)
+        local dist = to.Magnitude
+        if dist > (emfConfig.GKZone or 46) or dist < 0.5 then
+            return false
+        end
+        local vFlat = Vector3.new(v.X, 0, v.Z)
+        return vFlat.Magnitude >= 1 and vFlat:Dot(to) > 0
+    end
+
+    local function ballHasMover(ball)
+        for _, child in ipairs(ball:GetChildren()) do
+            if child:IsA("BodyVelocity") or child:IsA("LinearVelocity") then
+                return true
+            end
+        end
+        return false
+    end
+
+    -- Ima: so age na bola que a fisica local simula (EMF_NetOwner == eu, o mesmo
+    -- dono que o hasControl do jogo exige, Acla_BallClient.txt:36-38). Nao cria
+    -- instancia nenhuma: reescreve AssemblyLinearVelocity no Stepped, logo antes
+    -- do passo de fisica, do mesmo jeito que o FutsalRoll.Step do jogo faz na
+    -- bola local (ballc.txt:105-106). Bola de outro dono e reescrita todo frame
+    -- pelo Acla_BallSync (pre-simulacao, 490-499) - o ima nao briga com isso.
+    local function magnetStep(ball, hrp, held, dt)
+        if held or ball.Anchored then
+            return
+        end
+        if ball:GetAttribute("EMF_NetOwner") ~= emfLP.UserId then
+            return
+        end
+        if ball:FindFirstChild("Stop") == nil or ball:FindFirstChild("Force") == nil then
+            return
+        end
+        if ballHasMover(ball) or ball:FindFirstChild(MOVER_NAME) or ball:FindFirstChild("EMF_AssistCurve") then
+            return
+        end
+        local to = hrp.Position - ball.Position
+        local dist = to.Magnitude
+        if dist > (emfConfig.MagnetRange or 18) or dist < 2.0 then
+            return
+        end
+        local dir = to / dist
+        local v = ball.AssemblyLinearVelocity
+        local along = v:Dot(dir)
+        local maxSpeed = emfConfig.MagnetMaxSpeed or 60
+        local want = math.min(maxSpeed, math.max(along, 0) + (emfConfig.MagnetPull or 90) * dt)
+        local k = 1 - math.exp(-12 * dt)
+        ball.AssemblyLinearVelocity = v:Lerp(dir * want, k)
+    end
+
+    local function gkStep(ball, hrp, chr, held, tm, dt)
+        if held or ball.Anchored or not tm then
+            return
+        end
+        if emfWorkspace:FindFirstChild("Scoring") then
+            return
+        end
+        local goal, isGK = gkGoal()
+        if not goal or not isGK or not gkHasTool(chr) then
+            return
+        end
+        local now = os.clock()
+        if now - gkState.lastAt < (emfConfig.GKCooldown or 0.4) then
+            return
+        end
+        local pos = ball.Position
+        local dist = (pos - hrp.Position).Magnitude
+        local speed = ball.AssemblyLinearVelocity.Magnitude
+        local incoming = gkIncoming(ball, goal)
+
+        -- (1) encaixe: bola dentro do closeForReact(7.5) do jogo; com o mergulho
+        -- ligado o atac entra no ramo do dive (tween C0 High/Low Catch)
+        if emfConfig.GKAutoCatch and dist <= (emfConfig.GKCatchRange or 7) and (incoming or speed <= 25 or dist <= 4) then
+            local okReact, can = pcall(tm.abletoreact, tm, ball)
+            if okReact and can then
+                local torso = chr:FindFirstChild("Torso")
+                local refY = (torso and torso.Position.Y) or hrp.Position.Y
+                local pose = if pos.Y > refY + 1.5 then "High Catch" else "Low Catch"
+                if emfConfig.GKAutoDive and type(tm.InputDiving) == "function" then
+                    pcall(tm.InputDiving, true)
+                    gkState.diveUntil = now + 0.9
+                end
+                if emfConfig.GKAutoDive and speed >= 22 then
+                    chr:SetAttribute("EMF_HighDiveT", now)
+                end
+                gkState.lastAt = now
+                local ok, err = pcall(tm.atac, tm, ball, pose)
+                if ok then
+                    emfLog(string.format("gk catch %s (%.1f studs, %.0f studs/s)", pose, dist, speed))
+                else
+                    emfLog("gk catch erro: " .. tostring(err))
+                end
+                return
+            end
+        end
+
+        -- (2) defesa: bola vindo pro gol defendido e dentro do alcance
+        if emfConfig.GKAutoSave and incoming and dist <= (emfConfig.GKReactRange or 14) and speed >= (emfConfig.GKMinSpeed or 8) then
+            local limb = gkNearestLimb(chr, pos)
+            if emfConfig.GKAutoDive and speed >= 22 then
+                chr:SetAttribute("EMF_HighDiveT", now)
+            end
+            gkState.lastAt = now
+            local ok, err = pcall(tm.GKReact, ball, limb)
+            if ok then
+                emfLog(string.format("gk save (%s) %.1f studs, %.0f studs/s", limb, dist, speed))
+            else
+                emfLog("gk save erro: " .. tostring(err))
+            end
+        end
+    end
+
+    local function gkTick(dt)
+        local tm = lastTM
+        if gkState.diveUntil > 0 and os.clock() >= gkState.diveUntil then
+            gkState.diveUntil = 0
+            if tm and type(tm.InputDiving) == "function" then
+                pcall(tm.InputDiving, false)
+            end
+        end
+        if not (emfConfig.Magnet or emfConfig.GKAutoSave or emfConfig.GKAutoCatch) then
+            return
+        end
+        local balls = emfWorkspace:FindFirstChild("Balls")
+        local ball = balls and balls:FindFirstChild("EMF")
+        if not ball or not ball:IsA("BasePart") then
+            return
+        end
+        local chr = emfLP.Character
+        local hrp = chr and chr:FindFirstChild("HumanoidRootPart")
+        if not hrp then
+            return
+        end
+        local held = ball:FindFirstChild("wrld") ~= nil
+        if emfConfig.Magnet then
+            magnetStep(ball, hrp, held, dt)
+        end
+        if emfConfig.GKAutoSave or emfConfig.GKAutoCatch then
+            gkStep(ball, hrp, chr, held, tm, dt)
+        end
+    end
+
+    gkState.conn = emfRun.Stepped:Connect(function(dt)
+        local ok, err = pcall(gkTick, dt or (1 / 60))
+        if not ok then
+            emfLog("erro no gk/ima: " .. tostring(err))
+        end
+    end)
+
     local function stopEMF()
         stopAllGuides("unload")
+        if gkState.conn then
+            gkState.conn:Disconnect()
+            gkState.conn = nil
+        end
+        if gkState.diveUntil > 0 then
+            gkState.diveUntil = 0
+            local tmDive = lastTM
+            if tmDive and type(tmDive.InputDiving) == "function" then
+                pcall(tmDive.InputDiving, false)
+            end
+        end
         -- anti-tackle: solta os ganchos e devolve as conexoes originais do jogo
         if antState.hrpConn then
             antState.hrpConn:Disconnect()
@@ -999,6 +1246,83 @@ local EMFModule = (function()
         end,
     })
 
+    local gkGroup = Tabs.EMF:AddLeftGroupbox("EMF GK Auto (Save / Dive)")
+    gkGroup:AddToggle("EMFGKAutoSaveToggle", {
+        Text = "Auto-save (goleiro espalma)",
+        Default = true,
+        Tooltip = "Time GK + tool Save na mao: chama ToolManagment.GKReact(bola, membro) quando a bola vem pro seu gol e chega a <= Alcance do save; mesmo caminho do save do jogo (o servidor valida)",
+        Callback = function(on)
+            emfConfig.GKAutoSave = on
+            do return end
+        end,
+    })
+    gkGroup:AddToggle("EMFGKAutoCatchToggle", {
+        Text = "Auto-catch / auto-dive (encaixa a bola)",
+        Default = true,
+        Tooltip = "Bola a <= Alcance do encaixe do HRP: t4:atac(bola, High/Low Catch) - segura a bola por 6 s e solta sozinho (dontatac do jogo)",
+        Callback = function(on)
+            emfConfig.GKAutoCatch = on
+            do return end
+        end,
+    })
+    gkGroup:AddToggle("EMFGKAutoDiveToggle", {
+        Text = "Auto-dive (mergulho)",
+        Default = true,
+        Tooltip = "Liga ToolManagment.InputDiving(true) por 0.9 s antes do catch (ramo de dive do atac) e marca EMF_HighDiveT em bola >= 22 studs/s (FX HighDiveSave)",
+        Callback = function(on)
+            emfConfig.GKAutoDive = on
+            do return end
+        end,
+    })
+    gkGroup:AddSlider("EMFGKReactRangeSlider", {
+        Text = "Alcance do save (studs)",
+        Default = 14,
+        Min = 5,
+        Max = 30,
+        Rounding = 0,
+        Tooltip = "Distancia maxima da bola ao HRP para tentar o GKReact",
+        Callback = function(v)
+            emfConfig.GKReactRange = v
+            do return end
+        end,
+    })
+    gkGroup:AddSlider("EMFGKCatchRangeSlider", {
+        Text = "Alcance do encaixe (studs)",
+        Default = 7,
+        Min = 3,
+        Max = 12,
+        Rounding = 1,
+        Tooltip = "Distancia maxima da bola ao HRP para tentar o atac (o jogo usa closeForReact 7.5)",
+        Callback = function(v)
+            emfConfig.GKCatchRange = v
+            do return end
+        end,
+    })
+    gkGroup:AddSlider("EMFGKZoneSlider", {
+        Text = "Zona de ameaca do gol (studs)",
+        Default = 46,
+        Min = 20,
+        Max = 80,
+        Rounding = 0,
+        Tooltip = "So conta como ameaca a bola vindo para a boca do gol defendido e a menos disso dela",
+        Callback = function(v)
+            emfConfig.GKZone = v
+            do return end
+        end,
+    })
+    gkGroup:AddSlider("EMFGKCooldownSlider", {
+        Text = "Intervalo entre tentativas (s)",
+        Default = 0.4,
+        Min = 0.2,
+        Max = 1.5,
+        Rounding = 2,
+        Tooltip = "Tempo minimo entre um save/catch e o proximo",
+        Callback = function(v)
+            emfConfig.GKCooldown = v
+            do return end
+        end,
+    })
+
     local trickGroup = Tabs.EMF:AddRightGroupbox("EMF Trajetorias")
     trickGroup:AddDropdown("EMFTrajectoryDropdown", {
         Values = TRICK_LIST,
@@ -1073,6 +1397,53 @@ local EMFModule = (function()
         Default = true,
         Callback = function(on)
             emfConfig.Verbose = on
+            do return end
+        end,
+    })
+
+    local magnetGroup = Tabs.EMF:AddRightGroupbox("EMF Ima (puxa a bola)")
+    magnetGroup:AddToggle("EMFMagnetToggle", {
+        Text = "Ima (puxa a bola pra mim)",
+        Default = true,
+        Tooltip = "Puxa a bola EMF pro seu HRP quando ela esta dentro do Raio e a fisica local e sua (EMF_NetOwner); nao mexe em bola presa (wrld), durante chute guiado nem em bola de outro dono",
+        Callback = function(on)
+            emfConfig.Magnet = on
+            do return end
+        end,
+    })
+    magnetGroup:AddSlider("EMFMagnetRangeSlider", {
+        Text = "Raio do ima (studs)",
+        Default = 18,
+        Min = 4,
+        Max = 60,
+        Rounding = 0,
+        Tooltip = "Distancia da bola ao HRP em que o ima comeca a puxar",
+        Callback = function(v)
+            emfConfig.MagnetRange = v
+            do return end
+        end,
+    })
+    magnetGroup:AddSlider("EMFMagnetPullSlider", {
+        Text = "Forca do ima (studs/s^2)",
+        Default = 90,
+        Min = 10,
+        Max = 400,
+        Rounding = 0,
+        Tooltip = "Aceleracao da puxada da bola para o HRP",
+        Callback = function(v)
+            emfConfig.MagnetPull = v
+            do return end
+        end,
+    })
+    magnetGroup:AddSlider("EMFMagnetMaxSpeedSlider", {
+        Text = "Velocidade max puxada (studs/s)",
+        Default = 60,
+        Min = 10,
+        Max = 150,
+        Rounding = 0,
+        Tooltip = "Teto da velocidade que o ima da a bola na direcao do HRP",
+        Callback = function(v)
+            emfConfig.MagnetMaxSpeed = v
             do return end
         end,
     })

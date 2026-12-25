@@ -18,16 +18,13 @@ local md = {
 	t = { on = false, ms = 100, reach = false, rs = 5 },
 	d = { on = false, mv = "chest", dist = 15, cd = 0, reach = false, rs = 5 },
 	sp = { on = false },
-	sk = { on = false, mode = "lateral", delay = 320,
-		k1 = "none", k2 = "none", k3 = "none", k4 = "none", k5 = "none",
-		k6 = "none", k7 = "none", k8 = "none", k9 = "none", k10 = "none" },
 }
 local cons, arm, lmb, bls = {}, {}, {}, {}
 local chr, hrp, hum, head, ico
 local near, isb, sync
 local bag, tm, held, owner
 local press, start, keeper, jumping
-local function oops(e) warn("vea error: " .. (string.gsub(tostring(e), "^.-:%d+: ", ""))) end
+local function oops(e) warn("[TCS] " .. (string.gsub(tostring(e), "^.-:%d+: ", ""))) end
 local function rnd() return string.lower(string.sub((string.gsub(hs:GenerateGUID(false), "-", "")), 1, math.random(6, 12))) end
 do
 	local tsz, traps = Vector3.new(2.5, 2.5, 2.5), {}
@@ -111,12 +108,13 @@ do
 end
 local rch = {}
 do
-	local run, co, sp, sv = coroutine.running, rep:FindFirstChild("ChangeOwner"), {}, {}
+	local run, co, cv, rx, sp, sv = coroutine.running, rep:FindFirstChild("ChangeOwner"), rep:FindFirstChild("ChangeValue"), rep:FindFirstChild("React"), {}, {}
 	local real, wr = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 	local oi, onc, orb, cb
-	local tg, lb, pown
-	local last, kick, snd, clm = 0, 0, 0, 0
-	local lost, lt, lr = 0, 0, 0
+	local tg, lb
+	local last, kick, snd, clm, lrx = 0, 0, 0, 0, 0
+	local lt, lr = 0, 0
+	local mb, mt = nil, 0
 	local function hk(on)
 		if on == (oi ~= nil) then return end
 		if not on then
@@ -192,21 +190,54 @@ do
 		end
 		return best
 	end
+	-- BodyVelocity de chute de outro jogador (o jogo nomeia a BV com o nome de quem chutou)
+	local function kickbv(b)
+		for _, c in b:GetChildren() do
+			if c:IsA("BodyVelocity") and c.Name ~= lp.Name and c.Velocity.Magnitude >= 20 then return c end
+		end
+	end
+	-- o ima trabalha no alcance de 3x o Reach Size, com piso de 30 studs
+	local function mlim(sz)
+		return math.max(sz * 3, 30)
+	end
+	-- bola "quente": chutada por outro jogador (BV dele), em voo com posse rival, ou presa no ima
+	local function mhot(now, b, own)
+		if kickbv(b) then return true end
+		local s = (b.AssemblyLinearVelocity * flat).Magnitude
+		if own ~= lp and s >= 18 then return true end
+		return mb == b and now < mt and s >= 8
+	end
 	local function pick(now, b)
-		b = lb or b
+		if lb then b = lb end
 		if not b or held() then return end
 		if md.r.inf then return b end
 		local g, far = gap(b), true
-		if md.r.on and md.r.sz then far = (b.Position - hrp.Position).Magnitude > md.r.sz end
-		if md.b.on and md.b.sz then far = g > md.b.sz end
+		local hot = mhot(now, b, owner(b))
+		if md.r.on and md.r.sz then far = (b.Position - hrp.Position).Magnitude > (hot and mlim(md.r.sz) or md.r.sz) end
+		if md.b.on and md.b.sz then far = g > (hot and mlim(md.b.sz) or md.b.sz) end
 		if lb and g <= lr then far = false end
-		if far then pown = nil end
+		if far and mb == b then mb, mt = nil, 0 end
 		if far or g <= 2 then return end
-		local own = owner(b)
-		if own and own ~= lp and pown == lp then lost = now end
-		pown = own
-		if own and own ~= lp and (now - lost < 0.4 or b:FindFirstChild("ReactDecline")) then return end
 		return b
+	end
+	-- vector magnet: adota a BV do chutador, reescreve a velocidade para os pes do jogador e pede a posse
+	local function magnet(now, b, own)
+		local rk = kickbv(b)
+		if own ~= lp or rk then mb, mt = b, now + 0.7 end
+		local off = hrp.Position - Vector3.new(0, 1.6, 0) - b.Position
+		local d = off.Magnitude
+		if d < 1 then return end
+		local want = off.Unit * math.clamp(math.max(rk and rk.Velocity.Magnitude or 0, d / 0.2), 25, 95)
+		if rk then
+			rk.MaxForce = Vector3.new(10000000, 10000000, 10000000)
+			rk.Velocity = want
+		end
+		if isnetworkowner and isnetworkowner(b) then b.AssemblyLinearVelocity = want end
+		if own == lp or now - lrx < 0.1 then return end
+		lrx, clm = now, now
+		if co then pcall(function() co:FireServer(b, "Tackle") end) end
+		if cv then pcall(function() cv:FireServer(b) end) end
+		if rx then pcall(function() rx:FireServer(b, Vector3.new(15000000, 15000000, 15000000), want) end) end
 	end
 	local function draw(b)
 		local m, at = md.r, hrp
@@ -229,18 +260,26 @@ do
 	function rch.step(now, b)
 		if orb then draw(b) end
 		if lb and (now > lt or not lb.Parent or held()) then lb = nil end
-		tg = (md.r.on or md.r.inf or md.b.on or lb) and pick(now, b)
+		if mb and (now > mt or not mb.Parent or held()) then mb, mt = nil, 0 end
+		tg = (md.r.on or md.r.inf or md.b.on or lb) and pick(now, b) or nil
 		if not tg then return hk(false) end
-		if co and owner(tg) == nil and now - clm > 0.1 then
+		local ron = md.r.on or md.r.inf or md.b.on
+		local own = owner(tg)
+		local bv = tg:FindFirstChild(lp.Name)
+		local mine = bv ~= nil and bv:IsA("BodyVelocity") and bv.Velocity.Magnitude >= 45
+		if mine then
+			kick = now
+			if mb == tg then mb, mt = nil, 0 end
+		elseif ron and (kickbv(tg) or mhot(now, tg, own)) then
+			magnet(now, tg, own)
+		elseif (own == nil or (ron and own ~= lp)) and co and now - clm > 0.1 then
 			clm = now
-			co:FireServer(tg, "Tackle")
+			pcall(function() co:FireServer(tg, "Tackle") end)
 		end
 		local t = tm()
 		if not (t and t.GetUsing()) then return hk(false) end
 		if bag() ~= cb then crv(true) end
 		hk(true)
-		local bv = tg:FindFirstChild(lp.Name)
-		if bv and bv:IsA("BodyVelocity") and bv.Velocity.Magnitude >= 45 then kick = now end
 		if now - last < 0.03 or now - kick < 0.6 then return end
 		last = now
 		for _, p in lmb do
@@ -249,7 +288,7 @@ do
 		end
 	end
 	function rch.stop()
-		tg, lb = nil, nil
+		tg, lb, mb, mt = nil, nil, nil, 0
 		hk(false)
 		crv(false)
 	end
@@ -748,12 +787,12 @@ do
 		local oldCol = btn.BackgroundColor3
 		local oldClip = btn.ClipsDescendants
 		for _, ch in btn:GetChildren() do
-			if ch.Name == "hxPress" and ch:IsA("UIScale") then ch:Destroy() end
+			if ch.Name == "tcsPress" and ch:IsA("UIScale") then ch:Destroy() end
 		end
-		local flash = btn:FindFirstChild("hxFlash")
+		local flash = btn:FindFirstChild("tcsFlash")
 		if not flash then
 			flash = Instance.new("Frame")
-			flash.Name = "hxFlash"
+			flash.Name = "tcsFlash"
 			flash.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 			flash.BorderSizePixel = 0
 			flash.AnchorPoint = Vector2.new(0, 0)
@@ -1172,145 +1211,6 @@ do
 		local want = dir0:Lerp(aimv.Unit, force / 100).Unit
 		local nd = hv.Unit:Lerp(want, 0.3).Unit
 		ball.AssemblyLinearVelocity = nd * sp + Vector3.new(0, v.Y, 0)
-	end
-end
-local skl = {}
-do
-	local keys, custom, keyq, nextat, flip = {}, {}, nil, 0, false
-	local sets = {
-		lateral = { "r", "t" },
-		["drag back"] = { "z", "x" },
-		lambreta = { "n", "m" },
-		["fake shot"] = { "c" },
-	}
-	local function mbtn(n)
-		local _, il = start()
-		return il and il:FindFirstChild(n)
-	end
-	local function feint(fs, wind, up)
-		local was = fs.Value
-		fs.Value = true
-		task.spawn(wind)
-		task.wait(0.25)
-		task.spawn(up)
-		task.wait()
-		fs.Value = was
-	end
-	local function loadfeint()
-		local btn, fs = mbtn("Stop Ball"), rep:FindFirstChild("FakeShot")
-		if not (btn and fs) then return end
-		local up, wind
-		for _, c in getconnections(btn.MouseButton1Up) do
-			local f = c.Function
-			if type(f) == "function" and debug.info(f, "n") == "KeyUp" then up = f end
-		end
-		if not up then return end
-		local src = debug.info(up, "s")
-		for _, c in getconnections(btn.MouseButton1Down) do
-			local f = c.Function
-			if type(f) == "function" and debug.info(f, "s") == src then wind = f end
-		end
-		if wind then keys.c = function() feint(fs, wind, up) end end
-	end
-	local function fetch()
-		local btn = mbtn("Precision Dribble")
-		if not btn then return false end
-		local q
-		for _, c in getconnections(btn.MouseButton1Down) do
-			local f = c.Function
-			if type(f) == "function" and debug.info(f, "n") == "KeyQ" then q = f break end
-		end
-		if not q then return false end
-		if q == keyq then return true end
-		table.clear(keys)
-		for _, f in filtergc("function", { Name = "onInputBegan", IgnoreExecutor = true }) do
-			local ups = debug.getupvalues(f)
-			if not table.find(ups, q) then continue end
-			for _, u in ups do
-				local n = type(u) == "function" and debug.info(u, "n")
-				if n and string.match(n, "^Key%u$") then keys[string.lower(string.sub(n, 4))] = u end
-			end
-			break
-		end
-		loadfeint()
-		keyq = keys.q and q
-		return keyq ~= nil
-	end
-	local trig, close = 12, 5
-	local function side(p)
-		local n = p.Team and p.Team.Name or ""
-		return string.find(n, "Home", 1, true) and 1 or string.find(n, "Away", 1, true) and 2, string.sub(n, 1, 1) == "-"
-	end
-	local function foe()
-		local mine = side(lp)
-		local me, mv = hrp.Position, hrp.AssemblyLinearVelocity * flat
-		local face = mv.Magnitude > 3 and mv.Unit or hrp.CFrame.LookVector * flat
-		local best, bd = nil, trig
-		for _, p in plrs:GetPlayers() do
-			if p == lp then continue end
-			local s, gk = side(p)
-			if gk or s and s == mine then continue end
-			local c = p.Character
-			local r = c and c:FindFirstChild("HumanoidRootPart")
-			local h = c and c:FindFirstChildOfClass("Humanoid")
-			if not (r and h and h.Health > 0) then continue end
-			local off = (r.Position - me) * flat
-			local d = off.Magnitude
-			if d < bd and d > 0.1 then
-				local dir = off / d
-				local closing = -dir:Dot(r.AssemblyLinearVelocity * flat - mv)
-				if d <= close or dir:Dot(face) > 0.2 and closing > 2 then best, bd = r, d end
-			end
-		end
-		return best
-	end
-	function skl.step(now, b)
-		if now < nextat or not b or held() then return end
-		local own, tool = owner(b), chr and chr:FindFirstChildOfClass("Tool")
-		if own and own ~= lp or tool and tool.Name ~= "Dribble" then return end
-		local range = (md.r.on or md.r.inf) and (md.r.inf and math.huge or (md.r.sz or 5) + 2) or 6
-		if (b.Position - hrp.Position).Magnitude > math.min(range, 8) then return end
-		local t = tm()
-		if not t or t.GetUsing() then return end
-		if not foe() then return end
-		if not fetch() then
-			nextat = now + 1
-			return
-		end
-		if string.lower(md.sk.mode) == "custom" then
-			local seq = {}
-			for i = 1, 10 do
-				local k = string.lower(md.sk["k" .. i] or "none")
-				if k ~= "none" and keys[k] then seq[#seq + 1] = keys[k] end
-			end
-			if #seq == 0 then
-				nextat = now + 0.5
-				return
-			end
-			nextat = now + md.sk.delay / 1000 + (math.random() - 0.5) * 0.06
-			task.spawn(function()
-				for _, f in seq do
-					f()
-					task.wait(0.06)
-				end
-			end)
-			return
-		end
-		local set = sets[string.lower(md.sk.mode)]
-		if not set then nextat = now + 0.5; return end
-		local f = keys[set[flip and 2 or 1]] or keys[set[flip and 1 or 2]]
-		flip = not flip
-		if not f then
-			nextat = now + 0.5
-			return
-		end
-		nextat = now + md.sk.delay / 1000 + (math.random() - 0.5) * 0.06
-		task.spawn(f)
-	end
-	function skl.fire(k)
-		if not fetch() or not keys[k] then return false end
-		task.spawn(keys[k])
-		return true
 	end
 end
 local dom = {}
@@ -2067,7 +1967,7 @@ do
 		rays.FilterDescendantsInstances = { cam, chr }
 		local hit = ws:Raycast(ray.Origin, ray.Direction * 500, rays)
 		put(hit and hit.Position or ray.Origin + ray.Direction * 50)
-		if not sl and wui and wui.Notify then wui:Notify({ Title = "VEA", Content = "Target saved", Duration = 3, Icon = "crosshair" }) end
+		if not sl and tcsNotify then tcsNotify("Target saved") end
 	end
 	function aim.nudge(d)
 		if not tgt then aim.save(true) end
@@ -2112,7 +2012,7 @@ do
 		end
 		cn = {}
 		g = Instance.new("ScreenGui", hui)
-		g.Name, g.ResetOnSpawn, g.IgnoreGuiInset, g.DisplayOrder = "wolfzarrows", false, true, 988
+		g.Name, g.ResetOnSpawn, g.IgnoreGuiInset, g.DisplayOrder = "tcsArrows", false, true, 988
 		fr = Instance.new("Frame", g)
 		fr.Size, fr.Position = UDim2.fromOffset(146, 126), UDim2.new(1, -166, 0.5, -63)
 		fr.BackgroundColor3, fr.BorderSizePixel = gr, 0
@@ -2229,7 +2129,6 @@ do
 		if md.d.on then dom.step(now, b) end
 		if md.t.on then dom.tackle(now, b) end
 		if md.sp.on then spass.step(b) end
-		if md.sk.on then skl.step(now, b) end
 		if hcfg.HamboloEnabled and b and now < hU then
 			if xonG(b) or b.Position.Y <= (hrp.Position.Y + 0.5) then
 				hU = 0
@@ -2250,7 +2149,7 @@ do
 	end
 	sync = function()
 		local on = md.r.on or md.r.inf or md.b.on or md.g.dive or md.g.legitdive or md.g.catch
-			or md.l.on or md.s.on or md.d.on or md.t.on or md.sk.on or md.sp.on
+			or md.l.on or md.s.on or md.d.on or md.t.on or md.sp.on
 			or hcfg.HamboloEnabled or hcfg.AutoJump
 		rch.sync()
 		prd.sync()

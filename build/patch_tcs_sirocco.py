@@ -3,18 +3,20 @@
 
 Jogo: GameId 4743794878 / PlaceId 17028263624.
 Estrutura do arquivo:
-  1. limpeza de instancia anterior (_G.TCS / _G.Wyse.isTCS)
+  1. limpeza da instancia anterior (_G.TCS.stop)
   2. lib Sirocco embutida (linhas 2..3145 de "script mps.txt", wrapper __loadSirocco)
-  3. modulo TCS: motor do vea hub tcs (build/tcs_engine.txt, sem o json do vea)
-     + UI nativa Sirocco (abas Bola, Auto, GK, Silent Aim, Skin, Misc, Configs)
-     + Ball ESP / Ball Trail, Teleguiado (chute guiado) e Char Skin + Lista PRS
-       portados do script EMF (PRS_PLAYERS vem de build/prs_players_s17.lua)
+  3. modulo TCS: motor (build/tcs_engine.txt) + UI nativa Sirocco (abas Bola, Auto,
+     GK, Silent Aim, Skin, Misc, Configs, Settings) + Ball ESP / Ball Trail,
+     Teleguiado (chute guiado) e Char Skin + Lista PRS
+     (PRS_PLAYERS vem de build/prs_players_s17.lua)
   4. retorna o modulo e expoe em _G.TCS / getgenv().TCS
 
 Cada transformacao no motor exige exatamente 1 ocorrencia; se algo nao casar,
-aborta sem escrever nada.
+aborta sem escrever nada. Depois de patch_engine, rename_symbols troca os nomes
+internos (motor + UI) de uma vez so, e o build confere que nao sobrou nome antigo.
 """
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent
@@ -27,26 +29,16 @@ DIST = ROOT.parent / "dist" / "wyse_tcs.lua"
 SIROCCO_FIRST = 2
 SIROCCO_LAST = 3145
 
-HEADER = """-- TCS standalone - UI nativa Sirocco + motor do vea hub tcs (Luau)
--- Jogo novo: GameId 4743794878 / PlaceId 17028263624 (Servidor Privado / guigoals).
--- Sem Wyse base e sem aba: a janela e so do TCS (abas Bola, Auto, GK, Silent Aim,
--- Skin, Misc e Configs). Portados do script EMF: Ball ESP, Ball Trail, Teleguiado
--- (chute guiado) e Char Skin + Lista PRS.
+HEADER = """-- TCS standalone - UI nativa Sirocco + motor TCS (Luau)
+-- Jogo: GameId 4743794878 / PlaceId 17028263624 (Servidor Privado / guigoals).
+-- Janela unica na UI Sirocco: abas Bola, Auto, GK, Silent Aim, Skin, Misc,
+-- Configs e Settings.
 -- Lib Sirocco = linhas 2..3145 de build/script mps.txt; motor = build/tcs_engine.txt
--- (linhas 3..2306 de "vea hub tcs.txt", sem WindUI, sem painel de keybinds e sem icone).
--- Reexecutar mata a instancia anterior (TCS.stop e _G.Wyse.isTCS.unload).
+-- Reexecutar encerra a instancia anterior (TCS.stop).
 do
 \tlocal env = (getgenv and getgenv()) or _G
-\tfor _, key in ipairs({ "TCS", "Wyse" }) do
-\t\tlocal t = env[key] or _G[key]
-\t\tif type(t) == "table" then
-\t\t\tif key == "TCS" and type(t.stop) == "function" then
-\t\t\t\tpcall(t.stop)
-\t\t\telseif key == "Wyse" and t.isTCS and type(t.unload) == "function" then
-\t\t\t\tpcall(t.unload)
-\t\t\tend
-\t\tend
-\tend
+\tlocal t = env.TCS or _G.TCS
+\tif type(t) == "table" and type(t.stop) == "function" then pcall(t.stop) end
 end
 """
 
@@ -61,7 +53,7 @@ UI = r'''
 \t\t})
 \t\ttcsNotify = function(msg) pcall(function() win:Notify(msg) end) end
 
-\t\t-- defaults que no vea hub vinham da UI WindUI (aqui nascem nos controles)
+\t\t-- defaults iniciais lidos pelo motor (os valores nascem nos controles)
 \t\tmd.r.sz = md.r.sz or 10
 \t\tmd.b.sz = md.b.sz or 10
 \t\tmd.g.cr = md.g.cr or 7
@@ -75,7 +67,7 @@ UI = r'''
 \t\t\treturn ctrl
 \t\tend
 
-\t\t-- ---------- visuais da bola (Ball ESP / Ball Trail, portados do EMF) ----------
+\t\t-- ---------- visuais da bola (Ball ESP / Ball Trail) ----------
 \t\t-- o jogo remove Highlight filho direto da bola; por isso o Highlight mora numa pasta da camera com Adornee = bola
 \t\tlocal esp = { on = false, fill = Color3.new(1, 1, 1), fa = 0.5, outline = Color3.fromRGB(200, 200, 200), oa = 1, items = {}, folder = nil }
 \t\t-- o jogo destroi Attachment filho da bola; o Trail fica num Part-ancora nosso (pasta da camera) que segue a bola
@@ -240,7 +232,7 @@ UI = r'''
 \t\tlocal tabBola = win:Tab("Bola", "volleyball")
 
 \t\tlocal reachCtrl, infCtrl, ballReachCtrl
-\t\tlocal reachCard = tabBola:Card("Reach", "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s", { side = "left" })
+\t\tlocal reachCard = tabBola:Card("Reach", "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s. Bola chutada por outro jogador (BodyVelocity de outro nome ou em voo): ima (vector magnet) adota a BV, puxa a bola para os pes e pede posse com ChangeOwner/React, em alcance de 3x o Reach Size (minimo 30)", { side = "left" })
 \t\treachCtrl = track("reach", reachCard:Checkbox("Reach", {
 \t\t\tdefault = false,
 \t\t\tcallback = function(v)
@@ -338,7 +330,7 @@ UI = r'''
 \t\t\tcallback = function(c) md.v.c = c end,
 \t\t}))
 
-\t\tlocal trailCard = tabBola:Card("Ball Trail", "Rastro na bola: Trail preso em dois Attachment (Wyse_Trail0/1 -> TCS_Trail0/1)", { side = "right" })
+\t\tlocal trailCard = tabBola:Card("Ball Trail", "Rastro na bola: Trail preso em dois Attachment na bola (TCS_Trail0/1)", { side = "right" })
 \t\ttrack("trail", trailCard:Checkbox("Ball Trail", {
 \t\t\tdefault = false,
 \t\t\tcallback = function(v) trl.on = v visSync() end,
@@ -408,34 +400,6 @@ UI = r'''
 \t\t}))
 \t\tlegCard:Keybind("Auto Leg Key", { default = nil, mode = "Toggle", sync = legCtrl })
 
-\t\tlocal skillCard = tabAuto:Card("Auto Skill", "Com a bola e um rival perto: executa a skill (inputs das GuiButton via firesignal)", { side = "left" })
-\t\tlocal skillCtrl = track("skill", skillCard:Checkbox("Auto Skill", {
-\t\t\tdefault = false,
-\t\t\tcallback = function(v) md.sk.on = v sync() end,
-\t\t}))
-\t\tskillCard:Keybind("Auto Skill Key", { default = nil, mode = "Toggle", sync = skillCtrl })
-\t\ttrack("skillMode", skillCard:Dropdown("Mode", {
-\t\t\titems = { "lateral", "drag back", "lambreta", "fake shot", "custom" }, default = md.sk.mode,
-\t\t\tcallback = function(_, name) md.sk.mode = name end,
-\t\t}))
-\t\ttrack("skillDelay", skillCard:Slider("Delay", {
-\t\t\tmin = 100, max = 800, step = 10, default = md.sk.delay, format = "%.0f ms",
-\t\t\tcallback = function(v) md.sk.delay = v end,
-\t\t}))
-\t\tskillCard:Divider()
-\t\tfor i = 1, 10 do
-\t\t\tlocal key = "k" .. i
-\t\t\tlocal cur = md.sk[key]
-\t\t\ttrack("skillKey" .. i, skillCard:Input("Skill " .. i .. " (custom)", {
-\t\t\t\tdefault = (cur == nil or cur == "none") and "" or cur,
-\t\t\t\tplaceholder = "q / e / r / t / y / f / g / h / z / x / c / v / b / n / m",
-\t\t\t\tcallback = function(v)
-\t\t\t\t\tlocal s = string.lower(string.match(tostring(v or ""), "^%s*(.-)%s*$") or "")
-\t\t\t\t\tmd.sk[key] = s == "" and "none" or s
-\t\t\t\tend,
-\t\t\t}))
-\t\tend
-
 \t\tlocal followCard = tabAuto:Card("Auto Follow", "Humanoid:Move() na direcao da bola com previsao (para quando voce move o controle)", { side = "right" })
 \t\tlocal followCtrl = track("follow", followCard:Checkbox("Follow Ball", {
 \t\t\tdefault = false,
@@ -501,7 +465,7 @@ UI = r'''
 \t\tdiveCard:Keybind("Legit Dive Key", { default = nil, mode = "Toggle", sync = legitCtrl })
 
 \t\t-- ======================== TELEGUIADO (chute guiado) ========================
-\t\t-- Porte do chute teleguiado do EMF para o motor TCS: detecta o BodyVelocity do
+\t\t-- Chute teleguiado: detecta o BodyVelocity do
 \t\t-- chute (nome = lp.Name, >= 45 studs/s) em qualquer bola isb e dirige a bola
 \t\t-- pela propria BodyVelocity do chute ate um ponto dentro de um dos gols do
 \t\t-- mapa ativo (o jogo limpa qualquer mover extra posto na bola em ~1 frame).
@@ -1102,7 +1066,7 @@ UI = r'''
 \t\t\tcallback = function(v) gd.Verbose = v end,
 \t\t}))
 
-\t\t-- ======================== SKIN + LISTA PRS (porte do EMF) ========================
+\t\t-- ======================== SKIN + LISTA PRS ========================
 \t\t-- Char Skin: copia a aparencia de outro jogador no SEU personagem (visual local)
 \t\tlocal Skin = { target = nil, targetName = nil, keep = false, busy = false, pendingName = "" }
 \t\tfunction Skin.resolve(text)
@@ -1471,11 +1435,11 @@ UI = r'''
 \t\t\t\tend
 \t\t\tend)
 \t\tend
-\t\t-- Jogadores do prstracker.gg (season 17) por classe e posicao (dados gerados)
+\t\t-- Jogadores da season 17 por classe e posicao (dados gerados)
 \t\tlocal PRS_PLAYERS = {{PRS_DATA}}
 \t\t-- Lista PRS: filtro por classe/posicao + seletor (12 por pagina) que carrega o
 \t\t-- preview do Char Skin. Escolher um jogador preenche o campo do nome e dispara
-\t\t-- Skin.previewName (o username do PRS e o mesmo da conta Roblox).
+\t\t-- Skin.previewName (o username da lista e o mesmo da conta Roblox).
 \t\tlocal PRS_VIEW = {
 \t\t\tcls = "*", pos = "*", query = "", page = 1, pageSize = 12,
 \t\t\tall = {}, labels = {}, suppress = false, dd = nil, pageText = nil,
@@ -1567,7 +1531,7 @@ UI = r'''
 \t\t\tcallback = function(v) Skin.keep = v end,
 \t\t}))
 
-\t\tlocal prsCard = tabSkin:Card("Lista PRS", "Jogadores do prstracker.gg (season 17) por classe e posicao; escolher um preenche o nome e carrega o preview", { side = "right" })
+\t\tlocal prsCard = tabSkin:Card("Lista PRS", "Jogadores da season 17 por classe e posicao; escolher um preenche o nome e carrega o preview", { side = "right" })
 \t\ttrack("prsClass", prsCard:Dropdown("Lista PRS - classe", {
 \t\t\titems = { "Todas", "X", "S+", "S", "S-", "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D", "Sem classe" },
 \t\t\tdefault = "Todas",
@@ -1637,7 +1601,7 @@ UI = r'''
 \t\t}))
 
 \t\tlocal avaCard = tabMisc:Card("Avatar", "Veste no seu personagem os acessorios/corpo de outro jogador", { side = "left" })
-\t\ttrack("avatar", avaCard:Checkbox("Avatar Stealer", {
+\t\ttrack("avatar", avaCard:Checkbox("Copiar Avatar", {
 \t\t\tdefault = false,
 \t\t\tcallback = function(v) md.a.on = v sync() end,
 \t\t}))
@@ -1654,7 +1618,7 @@ UI = r'''
 \t\tpanicCard:Button("Fechar e descarregar", function() stopTCS() end)
 
 \t\tallOff = function()
-\t\t\tfor _, k in ipairs({ "r", "b", "g", "l", "p", "s", "f", "a", "v", "t", "d", "sp", "sk" }) do
+\t\t\tfor _, k in ipairs({ "r", "b", "g", "l", "p", "s", "f", "a", "v", "t", "d", "sp" }) do
 \t\t\t\tlocal m = md[k]
 \t\t\t\tif m then m.on = false end
 \t\t\tend
@@ -1724,12 +1688,6 @@ UI = r'''
 \t\t\tmd.d.on, md.d.dist, md.d.cd, md.d.reach, md.d.rs = refs.domain:Get(), refs.domainDist:Get(), refs.domainCd:Get(), refs.domainReach:Get(), refs.domainRs:Get()
 \t\t\tdo local _, mv = refs.domainMove:Get() if mv then md.d.mv = mv end end
 \t\t\tmd.l.on = refs.leg:Get()
-\t\t\tmd.sk.on, md.sk.delay = refs.skill:Get(), refs.skillDelay:Get()
-\t\t\tdo local _, mode = refs.skillMode:Get() if mode then md.sk.mode = mode end end
-\t\t\tfor i = 1, 10 do
-\t\t\t\tlocal v = refs["skillKey" .. i]:Get()
-\t\t\t\tmd.sk["k" .. i] = v ~= "" and v or "none"
-\t\t\tend
 \t\t\tmd.f.on, md.f.legit, md.f.joy = refs.follow:Get(), refs.followCtl:Get(), refs.followJoy:Get()
 \t\t\thcfg.HamboloEnabled, hcfg.AlturaHambolo, hcfg.AutoJump, hcfg.AutoDomain = refs.hambolo:Get(), refs.hamboloH:Get(), refs.hamboloJump:Get(), refs.hamboloDom:Get()
 \t\t\tif not hcfg.HamboloEnabled then hU = 0 end
@@ -1795,6 +1753,99 @@ UI = r'''
 UI = UI.replace(chr(92) + "t", chr(9))
 
 
+# Renomeia os simbolos internos no build (motor e UI juntos) para nao carregar os
+# nomes originais. Primeiro os pares modulo.funcao, depois tokens por palavra
+# inteira; cada par e aplicado no texto todo de uma vez.
+RENAMES_QUALIFIED = [
+    (r"\baim\.save\b", "curveAim.lockTarget"),
+    (r"\baim\.nudge\b", "curveAim.shiftTarget"),
+    (r"\baim\.clear\b", "curveAim.dropTarget"),
+    (r"\baim\.step\b", "curveAim.update"),
+    (r"\bspass\.reset\b", "passAssist.clear"),
+    (r"\bspass\.step\b", "passAssist.update"),
+    (r"\bshd\.step\b", "shieldMod.update"),
+    (r"\bshd\.stop\b", "shieldMod.disable"),
+    (r"\bgk\.free\b", "keeperMod.release"),
+    (r"\bgk\.path\b", "keeperMod.solvePath"),
+    (r"\bgk\.settle\b", "keeperMod.onCatch"),
+    (r"\brch\.step\b", "reachMod.update"),
+    (r"\brch\.sync\b", "reachMod.refresh"),
+    (r"\brch\.bind\b", "reachMod.attach"),
+    (r"\bdom\.step\b", "actionMod.update"),
+    (r"\bdom\.tackle\b", "actionMod.autoTackle"),
+    (r"\bleg\.step\b", "legSwap.update"),
+    (r"\bplat\.sync\b", "platformMod.refresh"),
+    (r"\bfol\.sync\b", "followMod.refresh"),
+    (r"\bava\.sync\b", "avatarMod.refresh"),
+    (r"\bava\.bind\b", "avatarMod.attach"),
+    (r"\bprd\.sync\b", "predictMod.refresh"),
+    (r"\baui\.set\b", "arrowPanel.toggle"),
+    (r"\bang\.set\b", "anglerBar.toggle"),
+    (r"\bgl\.own\b", "goalGeom.pick"),
+]
+
+RENAMES_SHARED = {
+    "md": "cfg",
+    "hcfg": "hamboloCfg",
+    "xcfg": "aimCfg",
+    "xflg": "aimHooks",
+    "xscfg": "setAimOpt",
+    "xync": "aimRefresh",
+    "xsflg": "setAimFlag",
+    "xstep": "aimTicker",
+    "hU": "hamboloUntil",
+    "oops": "reportError",
+    "rnd": "randTag",
+    "bls": "ballSet",
+    "isb": "isBall",
+    "cons": "conns",
+    "arm": "armConns",
+    "gk": "keeperMod",
+    "leg": "legSwap",
+    "spass": "passAssist",
+    "shd": "shieldMod",
+    "aim": "curveAim",
+}
+
+RENAMES_ENGINE = {
+    "rch": "reachMod",
+    "gl": "goalGeom",
+    "dom": "actionMod",
+    "plat": "platformMod",
+    "fol": "followMod",
+    "ava": "avatarMod",
+    "prd": "predictMod",
+    "aui": "arrowPanel",
+    "ang": "anglerBar",
+    "lmb": "limbs",
+    "near": "closestBall",
+}
+
+# nomes que nao podem sobrar no build
+OLD_SHARED = [
+    "md", "hcfg", "xcfg", "xflg", "xscfg", "xync", "xsflg", "xstep", "hU",
+    "oops", "rnd", "bls", "isb", "cons", "arm", "gk", "leg", "spass", "shd",
+    "aim", "skl", "seq", "wui",
+]
+OLD_ENGINE_ONLY = ["rch", "gl", "dom", "plat", "fol", "ava", "prd", "aui", "ang", "lmb", "near"]
+
+
+def _token_pass(text: str, table: dict) -> str:
+    if not table:
+        return text
+    rx = re.compile(r"\b(" + "|".join(sorted(table, key=len, reverse=True)) + r")\b")
+    return rx.sub(lambda m: table[m.group(1)], text)
+
+
+def rename_symbols(text: str, engine: bool) -> str:
+    for pat, rep in RENAMES_QUALIFIED:
+        text = re.sub(pat, rep, text)
+    text = _token_pass(text, RENAMES_SHARED)
+    if engine:
+        text = _token_pass(text, RENAMES_ENGINE)
+    return text
+
+
 def load_prs() -> str:
     """Tabela PRS_PLAYERS (build/prs_players_s17.lua) para injetar no UI."""
     raw = PRS_SRC.read_bytes().decode("utf-8").replace("\r\n", "\n")
@@ -1810,11 +1861,11 @@ def load_prs() -> str:
 def patch_engine(eng: str) -> str:
     lines = eng.split("\n")
 
-    # 1) xcfg/xscfg: sem leitura/escrita do wolfztcscfg.json (load limpo, sem disco)
+    # 1) config do aim so em memoria (sem arquivo em disco)
     start = next(i for i, l in enumerate(lines) if l.startswith("local xcfg, xflg, xync, xstep = "))
     end = next(i for i, l in enumerate(lines) if l.startswith("local hcfg = { HamboloEnabled"))
     if end <= start:
-        raise SystemExit("ABORT: bloco xcfg/xscfg fora de ordem no tcs_engine.txt")
+        raise SystemExit("ABORT: bloco de config do aim fora de ordem no tcs_engine.txt")
     block = [
         "local xcfg, xflg, xync, xstep = { aim = false, aimpower = 2.5, aimmode = \"Legit\", arrows = false, perfectangler = false }, {}, nil, nil",
         "local function xscfg(k, v)",
@@ -1824,12 +1875,6 @@ def patch_engine(eng: str) -> str:
     lines[start:end] = block
     eng = "\n".join(lines)
 
-    # 2) notificacao do Set Target: usa o Notify do Sirocco (wui do vea nao existe aqui)
-    old_notify = '\t\tif not sl and wui and wui.Notify then wui:Notify({ Title = "VEA", Content = "Target saved", Duration = 3, Icon = "crosshair" }) end'
-    new_notify = '\t\tif not sl and tcsNotify then tcsNotify("Target saved") end'
-    if eng.count(old_notify) != 1:
-        raise SystemExit("ABORT: linha de notify do aim.save nao casou 1 vez no tcs_engine.txt")
-    eng = eng.replace(old_notify, new_notify, 1)
     return eng
 
 
@@ -1840,17 +1885,32 @@ def load_sirocco() -> str:
         raise SystemExit("ABORT: linha 2 de script mps.txt nao e 'local __siroccoCache'")
     if lines[SIROCCO_LAST - 1] != "end" or lines[SIROCCO_LAST - 2] != "    return __siroccoCache":
         raise SystemExit("ABORT: fim da lib Sirocco nao esta nas linhas 3144/3145")
-    return "\n".join(lines[SIROCCO_FIRST - 1:SIROCCO_LAST])
+    lib = "\n".join(lines[SIROCCO_FIRST - 1:SIROCCO_LAST])
+    # tira o nome antigo que sobrou nos comentarios/avisos da camada de compatibilidade
+    lib = lib.replace("(usados pelas groupboxes do Wyse)", "(usados pelas groupboxes)")
+    lib = lib.replace("o script Wyse chama", "o script chama")
+    lib = lib.replace('warn("[Wyse] erro no callback de ', 'warn("[Sirocco] erro no callback de ')
+    if "Wyse" in lib:
+        raise SystemExit("ABORT: sobrou 'Wyse' na lib Sirocco")
+    return lib
 
 
 def build() -> str:
     eng = patch_engine(ENGINE.read_bytes().decode("utf-8").replace("\r\n", "\n"))
     if "\r" in eng:
         raise SystemExit("ABORT: CR sobrou no motor")
+    eng = rename_symbols(eng, True)
     sirocco = load_sirocco()
-    ui = UI.replace("{{PRS_DATA}}", load_prs())
+    ui = rename_symbols(UI, False).replace("{{PRS_DATA}}", load_prs())
     if "{{PRS_DATA}}" in ui:
         raise SystemExit("ABORT: placeholder {{PRS_DATA}} nao foi substituido")
+    for old in OLD_SHARED:
+        for label, part in (("motor", eng), ("UI", ui)):
+            if re.search(r"\b" + re.escape(old) + r"\b", part):
+                raise SystemExit(f"ABORT: nome antigo '{old}' sobrou no {label}")
+    for old in OLD_ENGINE_ONLY:
+        if re.search(r"\b" + re.escape(old) + r"\b", eng):
+            raise SystemExit(f"ABORT: nome antigo '{old}' sobrou no motor")
 
     parts = [
         HEADER,

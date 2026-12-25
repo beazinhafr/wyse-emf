@@ -1,23 +1,13 @@
--- TCS standalone - UI nativa Sirocco + motor do vea hub tcs (Luau)
--- Jogo novo: GameId 4743794878 / PlaceId 17028263624 (Servidor Privado / guigoals).
--- Sem Wyse base e sem aba: a janela e so do TCS (abas Bola, Auto, GK, Silent Aim,
--- Skin, Misc e Configs). Portados do script EMF: Ball ESP, Ball Trail, Teleguiado
--- (chute guiado) e Char Skin + Lista PRS.
+-- TCS standalone - UI nativa Sirocco + motor TCS (Luau)
+-- Jogo: GameId 4743794878 / PlaceId 17028263624 (Servidor Privado / guigoals).
+-- Janela unica na UI Sirocco: abas Bola, Auto, GK, Silent Aim, Skin, Misc,
+-- Configs e Settings.
 -- Lib Sirocco = linhas 2..3145 de build/script mps.txt; motor = build/tcs_engine.txt
--- (linhas 3..2306 de "vea hub tcs.txt", sem WindUI, sem painel de keybinds e sem icone).
--- Reexecutar mata a instancia anterior (TCS.stop e _G.Wyse.isTCS.unload).
+-- Reexecutar encerra a instancia anterior (TCS.stop).
 do
 	local env = (getgenv and getgenv()) or _G
-	for _, key in ipairs({ "TCS", "Wyse" }) do
-		local t = env[key] or _G[key]
-		if type(t) == "table" then
-			if key == "TCS" and type(t.stop) == "function" then
-				pcall(t.stop)
-			elseif key == "Wyse" and t.isTCS and type(t.unload) == "function" then
-				pcall(t.unload)
-			end
-		end
-	end
+	local t = env.TCS or _G.TCS
+	if type(t) == "table" and type(t.stop) == "function" then pcall(t.stop) end
 end
 
 local __siroccoCache
@@ -2457,7 +2447,7 @@ end
 
 
 --------------------------------------------------------------------------------
--- Divider, Label, Input e Image (usados pelas groupboxes do Wyse)
+-- Divider, Label, Input e Image (usados pelas groupboxes)
 --------------------------------------------------------------------------------
 function Card:Divider()
     local row = self:_row("", 13, "Frame")
@@ -2911,7 +2901,7 @@ function Sirocco:ConfigsTab()
 end
 
 --------------------------------------------------------------------------------
--- Camada de compatibilidade com a API do Obsidian: o script Wyse chama
+-- Camada de compatibilidade com a API do Obsidian: o script chama
 -- Library:CreateWindow / AddTab / AddLeftGroupbox / AddToggle ... e tudo vira UI Sirocco.
 -- Options[idx] / Toggles[idx] mantem .Value, :SetValue(), :OnChanged() como no Obsidian.
 --------------------------------------------------------------------------------
@@ -2948,7 +2938,7 @@ function Sirocco.Obsidian()
             obj.Value = v
             if userCb then
                 local ok, err = pcall(userCb, v)
-                if not ok then warn("[Wyse] erro no callback de '" .. tostring(ctrl.flag) .. "': " .. tostring(err)) end
+                if not ok then warn("[Sirocco] erro no callback de '" .. tostring(ctrl.flag) .. "': " .. tostring(err)) end
             end
             for _, f in ipairs(obj._changed) do pcall(f, v) end
         end
@@ -3018,7 +3008,7 @@ function Sirocco.Obsidian()
                 cobj.Value, cobj.Transparency = c, 1 - a
                 if co.Callback then
                     local ok, err = pcall(co.Callback, c, 1 - a)
-                    if not ok then warn("[Wyse] erro no callback de '" .. cidx .. "': " .. tostring(err)) end
+                    if not ok then warn("[Sirocco] erro no callback de '" .. cidx .. "': " .. tostring(err)) end
                 end
                 for _, f in ipairs(cobj._changed) do pcall(f, c) end
             end
@@ -3176,7 +3166,7 @@ local uis = cloneref(game:GetService("UserInputService"))
 local tw = cloneref(game:GetService("TweenService"))
 local hui = (gethui and gethui()) or lp:WaitForChild("PlayerGui")
 local up, flat = Vector3.yAxis, Vector3.new(1, 0, 1)
-local md = {
+local cfg = {
 	r = { on = false, inf = false, vis = false, a = 0.8, c = Color3.new() },
 	b = { on = false, vis = false, a = 0.8, c = Color3.new() },
 	g = { dive = false, catch = false, legitdive = false },
@@ -3189,17 +3179,14 @@ local md = {
 	t = { on = false, ms = 100, reach = false, rs = 5 },
 	d = { on = false, mv = "chest", dist = 15, cd = 0, reach = false, rs = 5 },
 	sp = { on = false },
-	sk = { on = false, mode = "lateral", delay = 320,
-		k1 = "none", k2 = "none", k3 = "none", k4 = "none", k5 = "none",
-		k6 = "none", k7 = "none", k8 = "none", k9 = "none", k10 = "none" },
 }
-local cons, arm, lmb, bls = {}, {}, {}, {}
+local conns, armConns, limbs, ballSet = {}, {}, {}, {}
 local chr, hrp, hum, head, ico
-local near, isb, sync
+local closestBall, isBall, sync
 local bag, tm, held, owner
 local press, start, keeper, jumping
-local function oops(e) warn("vea error: " .. (string.gsub(tostring(e), "^.-:%d+: ", ""))) end
-local function rnd() return string.lower(string.sub((string.gsub(hs:GenerateGUID(false), "-", "")), 1, math.random(6, 12))) end
+local function reportError(e) warn("[TCS] " .. (string.gsub(tostring(e), "^.-:%d+: ", ""))) end
+local function randTag() return string.lower(string.sub((string.gsub(hs:GenerateGUID(false), "-", "")), 1, math.random(6, 12))) end
 do
 	local tsz, traps = Vector3.new(2.5, 2.5, 2.5), {}
 	local gid = "^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$"
@@ -3209,33 +3196,33 @@ do
 		end
 		return false
 	end
-	isb = function(o) return o.Parent ~= nil and o.Size == tsz and not o.Anchored and o:FindFirstChild("Owner") ~= nil and not fake(o) end
+	isBall = function(o) return o.Parent ~= nil and o.Size == tsz and not o.Anchored and o:FindFirstChild("Owner") ~= nil and not fake(o) end
 	local function addb(o)
 		if o.Name ~= "TPS" or not o:IsA("BasePart") then return end
 		for k, v in o:GetAttributes() do
 			if type(v) == "string" and string.match(k, gid) and string.match(v, gid) then traps[k] = true end
 		end
-		bls[o] = true
+		ballSet[o] = true
 	end
 	local function watch(o)
 		addb(o)
 		if not (o:IsA("Folder") or o:IsA("Model")) or o:FindFirstChildOfClass("Humanoid") then return end
 		for _, c in o:GetChildren() do addb(c) end
-		cons[#cons + 1] = o.ChildAdded:Connect(addb)
+		conns[#conns + 1] = o.ChildAdded:Connect(addb)
 	end
 	for _, o in ws:GetChildren() do watch(o) end
-	cons[#cons + 1] = ws.ChildAdded:Connect(watch)
+	conns[#conns + 1] = ws.ChildAdded:Connect(watch)
 	local nat, nb = 0
-	near = function()
+	closestBall = function()
 		local now = os.clock()
 		if nb and now - nat < 0.1 and nb.Parent and not nb.Anchored then return nb end
 		nb, nat = nil, now
 		if not hrp then return end
 		local pos, best = hrp.Position, math.huge
-		for b in bls do
+		for b in ballSet do
 			if not b.Parent then
-				bls[b] = nil
-			elseif isb(b) then
+				ballSet[b] = nil
+			elseif isBall(b) then
 				local d = (b.Position - pos).Magnitude
 				if d < best then nb, best = b, d end
 			end
@@ -3280,14 +3267,15 @@ do
 		return j ~= nil and j.Value
 	end
 end
-local rch = {}
+local reachMod = {}
 do
-	local run, co, sp, sv = coroutine.running, rep:FindFirstChild("ChangeOwner"), {}, {}
+	local run, co, cv, rx, sp, sv = coroutine.running, rep:FindFirstChild("ChangeOwner"), rep:FindFirstChild("ChangeValue"), rep:FindFirstChild("React"), {}, {}
 	local real, wr = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 	local oi, onc, orb, cb
-	local tg, lb, pown
-	local last, kick, snd, clm = 0, 0, 0, 0
-	local lost, lt, lr = 0, 0, 0
+	local tg, lb
+	local last, kick, snd, clm, lrx = 0, 0, 0, 0, 0
+	local lt, lr = 0, 0
+	local mb, mt = nil, 0
 	local function hk(on)
 		if on == (oi ~= nil) then return end
 		if not on then
@@ -3357,31 +3345,64 @@ do
 	end
 	local function gap(b)
 		local p, best = b.Position, math.huge
-		for _, l in lmb do
+		for _, l in limbs do
 			local d = (p - l.Position).Magnitude
 			if d < best then best = d end
 		end
 		return best
 	end
+	-- BodyVelocity de chute de outro jogador (o jogo nomeia a BV com o nome de quem chutou)
+	local function kickbv(b)
+		for _, c in b:GetChildren() do
+			if c:IsA("BodyVelocity") and c.Name ~= lp.Name and c.Velocity.Magnitude >= 20 then return c end
+		end
+	end
+	-- o ima trabalha no alcance de 3x o Reach Size, com piso de 30 studs
+	local function mlim(sz)
+		return math.max(sz * 3, 30)
+	end
+	-- bola "quente": chutada por outro jogador (BV dele), em voo com posse rival, ou presa no ima
+	local function mhot(now, b, own)
+		if kickbv(b) then return true end
+		local s = (b.AssemblyLinearVelocity * flat).Magnitude
+		if own ~= lp and s >= 18 then return true end
+		return mb == b and now < mt and s >= 8
+	end
 	local function pick(now, b)
-		b = lb or b
+		if lb then b = lb end
 		if not b or held() then return end
-		if md.r.inf then return b end
+		if cfg.r.inf then return b end
 		local g, far = gap(b), true
-		if md.r.on and md.r.sz then far = (b.Position - hrp.Position).Magnitude > md.r.sz end
-		if md.b.on and md.b.sz then far = g > md.b.sz end
+		local hot = mhot(now, b, owner(b))
+		if cfg.r.on and cfg.r.sz then far = (b.Position - hrp.Position).Magnitude > (hot and mlim(cfg.r.sz) or cfg.r.sz) end
+		if cfg.b.on and cfg.b.sz then far = g > (hot and mlim(cfg.b.sz) or cfg.b.sz) end
 		if lb and g <= lr then far = false end
-		if far then pown = nil end
+		if far and mb == b then mb, mt = nil, 0 end
 		if far or g <= 2 then return end
-		local own = owner(b)
-		if own and own ~= lp and pown == lp then lost = now end
-		pown = own
-		if own and own ~= lp and (now - lost < 0.4 or b:FindFirstChild("ReactDecline")) then return end
 		return b
 	end
+	-- vector magnet: adota a BV do chutador, reescreve a velocidade para os pes do jogador e pede a posse
+	local function magnet(now, b, own)
+		local rk = kickbv(b)
+		if own ~= lp or rk then mb, mt = b, now + 0.7 end
+		local off = hrp.Position - Vector3.new(0, 1.6, 0) - b.Position
+		local d = off.Magnitude
+		if d < 1 then return end
+		local want = off.Unit * math.clamp(math.max(rk and rk.Velocity.Magnitude or 0, d / 0.2), 25, 95)
+		if rk then
+			rk.MaxForce = Vector3.new(10000000, 10000000, 10000000)
+			rk.Velocity = want
+		end
+		if isnetworkowner and isnetworkowner(b) then b.AssemblyLinearVelocity = want end
+		if own == lp or now - lrx < 0.1 then return end
+		lrx, clm = now, now
+		if co then pcall(function() co:FireServer(b, "Tackle") end) end
+		if cv then pcall(function() cv:FireServer(b) end) end
+		if rx then pcall(function() rx:FireServer(b, Vector3.new(15000000, 15000000, 15000000), want) end) end
+	end
 	local function draw(b)
-		local m, at = md.r, hrp
-		if md.b.on then m, at = md.b, b or hrp end
+		local m, at = cfg.r, hrp
+		if cfg.b.on then m, at = cfg.b, b or hrp end
 		if not (at and m.vis and m.sz) or m.a >= 1 then
 			if orb.Parent then orb.Parent = nil end
 			return
@@ -3393,57 +3414,65 @@ do
 		orb.CFrame = CFrame.new(at.Position)
 		if not orb.Parent then orb.Parent = ws.CurrentCamera end
 	end
-	function rch.lend(b, till, r)
+	function reachMod.lend(b, till, r)
 		if lb ~= b then lt = 0 end
 		lb, lt, lr = b, math.max(lt, till), r
 	end
-	function rch.step(now, b)
+	function reachMod.update(now, b)
 		if orb then draw(b) end
 		if lb and (now > lt or not lb.Parent or held()) then lb = nil end
-		tg = (md.r.on or md.r.inf or md.b.on or lb) and pick(now, b)
+		if mb and (now > mt or not mb.Parent or held()) then mb, mt = nil, 0 end
+		tg = (cfg.r.on or cfg.r.inf or cfg.b.on or lb) and pick(now, b) or nil
 		if not tg then return hk(false) end
-		if co and owner(tg) == nil and now - clm > 0.1 then
+		local ron = cfg.r.on or cfg.r.inf or cfg.b.on
+		local own = owner(tg)
+		local bv = tg:FindFirstChild(lp.Name)
+		local mine = bv ~= nil and bv:IsA("BodyVelocity") and bv.Velocity.Magnitude >= 45
+		if mine then
+			kick = now
+			if mb == tg then mb, mt = nil, 0 end
+		elseif ron and (kickbv(tg) or mhot(now, tg, own)) then
+			magnet(now, tg, own)
+		elseif (own == nil or (ron and own ~= lp)) and co and now - clm > 0.1 then
 			clm = now
-			co:FireServer(tg, "Tackle")
+			pcall(function() co:FireServer(tg, "Tackle") end)
 		end
 		local t = tm()
 		if not (t and t.GetUsing()) then return hk(false) end
 		if bag() ~= cb then crv(true) end
 		hk(true)
-		local bv = tg:FindFirstChild(lp.Name)
-		if bv and bv:IsA("BodyVelocity") and bv.Velocity.Magnitude >= 45 then kick = now end
 		if now - last < 0.03 or now - kick < 0.6 then return end
 		last = now
-		for _, p in lmb do
+		for _, p in limbs do
 			firetouchinterest(p, tg, 0)
 			firetouchinterest(p, tg, 1)
 		end
 	end
-	function rch.stop()
-		tg, lb = nil, nil
+	function reachMod.stop()
+		tg, lb, mb, mt = nil, nil, nil, 0
 		hk(false)
 		crv(false)
 	end
-	function rch.sync()
-		local on = md.r.on or md.r.inf or md.b.on
+	function reachMod.refresh()
+		local on = cfg.r.on or cfg.r.inf or cfg.b.on
 		if on and not orb then
 			orb = Instance.new("Part")
-			orb.Name, orb.Shape, orb.Material = rnd(), Enum.PartType.Ball, Enum.Material.ForceField
+			orb.Name, orb.Shape, orb.Material = randTag(), Enum.PartType.Ball, Enum.Material.ForceField
 			orb.Anchored, orb.CanCollide, orb.CanTouch, orb.CanQuery, orb.CastShadow, orb.Massless = true, false, false, false, false, true
 		elseif not on and orb then
 			orb:Destroy()
 			orb = nil
-			rch.stop()
+			reachMod.stop()
 		end
 	end
-	function rch.bind()
+	function reachMod.attach()
 		tg, cb = nil, nil
 		table.clear(sp)
 		if hrp then sp[hrp] = true end
-		for _, p in lmb do sp[p] = true end
+		for _, p in limbs do sp[p] = true end
 	end
 end
-local gl = {}
+local goalGeom = {}
 do
 	local at, done, list, map = -9, false, nil, nil
 	local op, rp = OverlapParams.new(), RaycastParams.new()
@@ -3507,7 +3536,7 @@ do
 		local mid = (pa + pb) / 2
 		list, done = { mouth(alo, ahi, mid, skip), mouth(blo, bhi, mid, skip) }, true
 	end
-	function gl.own(pos)
+	function goalGeom.pick(pos)
 		local now = os.clock()
 		if now - at > 2 then
 			at = now
@@ -3522,7 +3551,7 @@ do
 		return best
 	end
 end
-local gk = {}
+local keeperMod = {}
 do
 	local k = {
 		mid = 0.3, depth = 2.6, slide = 0.12, front = 8.5, lane = 1.65, lowy = 0.26, highup = 3.1, highvy = 3.5,
@@ -3862,10 +3891,10 @@ do
 		return cg
 	end
 	local function touchSweep(reach)
-		local b = near()
+		local b = closestBall()
 		if not (b and b.Parent and hrp) then return end
 		if (b.Position - hrp.Position).Magnitude > reach then return end
-		for _, p in lmb do
+		for _, p in limbs do
 			if p and p.Parent then
 				firetouchinterest(p, b, 0)
 				firetouchinterest(p, b, 1)
@@ -3881,29 +3910,29 @@ do
 				repeat rs.Heartbeat:Wait() until os.clock() - t0 >= tau - 1 / 120
 			end
 			local r = hrp
-			if not (r and hum and md.g.dive) or held() then return end
+			if not (r and hum and cfg.g.dive) or held() then return end
 			local seen = {}
 			for _, o in r:GetChildren() do
 				if o:IsA("BodyVelocity") then seen[o] = true end
 			end
 			local t = tm()
-			if md.g.catch and t then
+			if cfg.g.catch and t then
 				t.CatchTheBall()
-				touchSweep(md.g.cr or 7)
+				touchSweep(cfg.g.cr or 7)
 				task.delay(0.15, function()
-					if md.g.catch and t then t.CatchTheBall() end
-					touchSweep(md.g.cr or 7)
+					if cfg.g.catch and t then t.CatchTheBall() end
+					touchSweep(cfg.g.cr or 7)
 				end)
 				task.delay(0.35, function()
-					if md.g.catch and t then t.CatchTheBall() end
-					touchSweep(md.g.cr or 7)
+					if cfg.g.catch and t then t.CatchTheBall() end
+					touchSweep(cfg.g.cr or 7)
 				end)
 			end
 			task.delay(1.9, camon, camoff())
 			press(btn)
 			if not axis then return end
 			for _ = 1, 4 do
-				touchSweep(md.g.cr or 7)
+				touchSweep(cfg.g.cr or 7)
 				for _, o in r:GetChildren() do
 					if o:IsA("BodyVelocity") and not seen[o] then return end
 				end
@@ -3919,12 +3948,12 @@ do
 		local oldCol = btn.BackgroundColor3
 		local oldClip = btn.ClipsDescendants
 		for _, ch in btn:GetChildren() do
-			if ch.Name == "hxPress" and ch:IsA("UIScale") then ch:Destroy() end
+			if ch.Name == "tcsPress" and ch:IsA("UIScale") then ch:Destroy() end
 		end
-		local flash = btn:FindFirstChild("hxFlash")
+		local flash = btn:FindFirstChild("tcsFlash")
 		if not flash then
 			flash = Instance.new("Frame")
-			flash.Name = "hxFlash"
+			flash.Name = "tcsFlash"
 			flash.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 			flash.BorderSizePixel = 0
 			flash.AnchorPoint = Vector2.new(0, 0)
@@ -4032,27 +4061,27 @@ do
 				repeat rs.Heartbeat:Wait() until os.clock() - t0 >= tau - 1 / 120
 			end
 			local r = hrp
-			if not (r and hum and md.g.legitdive) or held() then
+			if not (r and hum and cfg.g.legitdive) or held() then
 				diving = false
 				return
 			end
 			local t = tm()
-			if md.g.catch and t then
+			if cfg.g.catch and t then
 				t.CatchTheBall()
-				touchSweep(md.g.cr or 7)
+				touchSweep(cfg.g.cr or 7)
 				task.delay(0.15, function()
-					if md.g.catch and t then t.CatchTheBall() end
-					touchSweep(md.g.cr or 7)
+					if cfg.g.catch and t then t.CatchTheBall() end
+					touchSweep(cfg.g.cr or 7)
 				end)
 				task.delay(0.35, function()
-					if md.g.catch and t then t.CatchTheBall() end
-					touchSweep(md.g.cr or 7)
+					if cfg.g.catch and t then t.CatchTheBall() end
+					touchSweep(cfg.g.cr or 7)
 				end)
 			end
 			legitTap(btn, true)
 			local tEnd = os.clock() + 2.4
 			while os.clock() < tEnd do
-				if md.g.catch then touchSweep(md.g.cr or 7) end
+				if cfg.g.catch then touchSweep(cfg.g.cr or 7) end
 				rs.Heartbeat:Wait()
 			end
 			busy = math.max(busy, os.clock() + 0.35)
@@ -4073,7 +4102,7 @@ do
 	end
 	local function threat(m, now)
 		local hit, be
-		for o in bls do
+		for o in ballSet do
 			local v = o.AssemblyLinearVelocity
 			if not o.Parent or v.Magnitude < 1 then continue end
 			track(o, now)
@@ -4082,7 +4111,7 @@ do
 			local d = -(o.Position - m.c):Dot(m.n)
 			if d < -1 or d > 110 then continue end
 			local eta = d / into
-			if eta > 1.7 or (be and eta >= be) or not isb(o) or owner(o) == lp then continue end
+			if eta > 1.7 or (be and eta >= be) or not isBall(o) or owner(o) == lp then continue end
 			hit, be = o, eta
 		end
 		return hit
@@ -4116,7 +4145,7 @@ do
 		last = now
 		if isLegit and (diving or now < diveLock) then return end
 		if now < busy or held() or hum.Health <= 0 then return end
-		local m = gl.own(hrp.Position)
+		local m = goalGeom.pick(hrp.Position)
 		if not m then return end
 		local b = threat(m, now)
 		if not b or not keeper() then return end
@@ -4153,10 +4182,10 @@ do
 			go(bs.btn, bs.jump, bs.tau, bs.axis)
 		end
 	end
-	function gk.dive(now)
+	function keeperMod.dive(now)
 		runDive(now, false)
 	end
-	function gk.legitdive(now)
+	function keeperMod.legitdive(now)
 		runDive(now, true)
 	end
 	local function posed()
@@ -4170,8 +4199,8 @@ do
 	local function grab(b, t0)
 		repeat rs.Heartbeat:Wait() until posed() or os.clock() - t0 > 0.12
 		while os.clock() - t0 < 0.65 and posed() and not held() and b.Parent and hrp do
-			if (b.Position - hrp.Position).Magnitude <= md.g.cr then
-				for _, p in lmb do
+			if (b.Position - hrp.Position).Magnitude <= cfg.g.cr then
+				for _, p in limbs do
 					firetouchinterest(p, b, 0)
 					firetouchinterest(p, b, 1)
 				end
@@ -4180,19 +4209,19 @@ do
 		end
 		cbusy = false
 	end
-	function gk.catch(now, b)
-		if cbusy or not (b and md.g.cr) or now < free or now < busy or held() then return end
+	function keeperMod.catch(now, b)
+		if cbusy or not (b and cfg.g.cr) or now < free or now < busy or held() then return end
 		local off, v = b.Position - hrp.Position, b.AssemblyLinearVelocity
 		local d = off.Magnitude
-		if d > md.g.cr or v:Dot(off) > 4 * d or owner(b) == lp and v.Magnitude > 2 or not keeper() then return end
+		if d > cfg.g.cr or v:Dot(off) > 4 * d or owner(b) == lp and v.Magnitude > 2 or not keeper() then return end
 		local t = tm()
 		if not t or t.GetUsing() or lp:FindFirstChild("handsOnCooldown") then return end
 		cbusy = true
-		rch.lend(b, now + 0.6, md.g.cr)
+		reachMod.lend(b, now + 0.6, cfg.g.cr)
 		press(off.Y >= 0 and "High Catch" or "Low Catch")
 		task.spawn(grab, b, now)
 	end
-	function gk.settle()
+	function keeperMod.onCatch()
 		local t = tm()
 		local b = t and t.getHeldBall()
 		if not b then return end
@@ -4213,14 +4242,14 @@ do
 			until os.clock() > dl or not b.Parent
 		end)
 	end
-	function gk.free() free = os.clock() + 1.2 end
-	function gk.path(b, now, floor, m, n)
+	function keeperMod.release() free = os.clock() + 1.2 end
+	function keeperMod.solvePath(b, now, floor, m, n)
 		sim(b, track(b, now), now, floor, m, n)
 		return sm.n, sm.on, pt, px, py, pz
 	end
-	gk.stop = camon
+	keeperMod.stop = camon
 end
-local leg = {}
+local legSwap = {}
 do
 	local fn, slot
 	local function using(t)
@@ -4233,7 +4262,7 @@ do
 		if slot then return debug.getupvalue(fn, slot) end
 		return t.GetUsing()
 	end
-	function leg.step(b)
+	function legSwap.update(b)
 		local t = tm()
 		if not (t and b) or using(t) then return end
 		local d = (b.Position - hrp.Position):Dot(hrp.CFrame.RightVector)
@@ -4246,7 +4275,7 @@ do
 		if c then c.Text = f end
 	end
 end
-local spass = {}
+local passAssist = {}
 do
 	local range, force = 55, 29
 	local ball, kickT, target, dir0, done, lastClaim = nil, 0, nil, nil, true, 0
@@ -4300,10 +4329,10 @@ do
 		local co = rep:FindFirstChild("ChangeOwner")
 		if co then pcall(function() co:FireServer(b, "Tackle") end) end
 	end
-	function spass.reset()
+	function passAssist.clear()
 		done, ball, target, dir0 = true, nil, nil, nil
 	end
-	function spass.step(b)
+	function passAssist.update(b)
 		if not hrp then return end
 		local bv = b and myKick(b)
 		if bv and (b ~= ball or done) then
@@ -4345,146 +4374,7 @@ do
 		ball.AssemblyLinearVelocity = nd * sp + Vector3.new(0, v.Y, 0)
 	end
 end
-local skl = {}
-do
-	local keys, custom, keyq, nextat, flip = {}, {}, nil, 0, false
-	local sets = {
-		lateral = { "r", "t" },
-		["drag back"] = { "z", "x" },
-		lambreta = { "n", "m" },
-		["fake shot"] = { "c" },
-	}
-	local function mbtn(n)
-		local _, il = start()
-		return il and il:FindFirstChild(n)
-	end
-	local function feint(fs, wind, up)
-		local was = fs.Value
-		fs.Value = true
-		task.spawn(wind)
-		task.wait(0.25)
-		task.spawn(up)
-		task.wait()
-		fs.Value = was
-	end
-	local function loadfeint()
-		local btn, fs = mbtn("Stop Ball"), rep:FindFirstChild("FakeShot")
-		if not (btn and fs) then return end
-		local up, wind
-		for _, c in getconnections(btn.MouseButton1Up) do
-			local f = c.Function
-			if type(f) == "function" and debug.info(f, "n") == "KeyUp" then up = f end
-		end
-		if not up then return end
-		local src = debug.info(up, "s")
-		for _, c in getconnections(btn.MouseButton1Down) do
-			local f = c.Function
-			if type(f) == "function" and debug.info(f, "s") == src then wind = f end
-		end
-		if wind then keys.c = function() feint(fs, wind, up) end end
-	end
-	local function fetch()
-		local btn = mbtn("Precision Dribble")
-		if not btn then return false end
-		local q
-		for _, c in getconnections(btn.MouseButton1Down) do
-			local f = c.Function
-			if type(f) == "function" and debug.info(f, "n") == "KeyQ" then q = f break end
-		end
-		if not q then return false end
-		if q == keyq then return true end
-		table.clear(keys)
-		for _, f in filtergc("function", { Name = "onInputBegan", IgnoreExecutor = true }) do
-			local ups = debug.getupvalues(f)
-			if not table.find(ups, q) then continue end
-			for _, u in ups do
-				local n = type(u) == "function" and debug.info(u, "n")
-				if n and string.match(n, "^Key%u$") then keys[string.lower(string.sub(n, 4))] = u end
-			end
-			break
-		end
-		loadfeint()
-		keyq = keys.q and q
-		return keyq ~= nil
-	end
-	local trig, close = 12, 5
-	local function side(p)
-		local n = p.Team and p.Team.Name or ""
-		return string.find(n, "Home", 1, true) and 1 or string.find(n, "Away", 1, true) and 2, string.sub(n, 1, 1) == "-"
-	end
-	local function foe()
-		local mine = side(lp)
-		local me, mv = hrp.Position, hrp.AssemblyLinearVelocity * flat
-		local face = mv.Magnitude > 3 and mv.Unit or hrp.CFrame.LookVector * flat
-		local best, bd = nil, trig
-		for _, p in plrs:GetPlayers() do
-			if p == lp then continue end
-			local s, gk = side(p)
-			if gk or s and s == mine then continue end
-			local c = p.Character
-			local r = c and c:FindFirstChild("HumanoidRootPart")
-			local h = c and c:FindFirstChildOfClass("Humanoid")
-			if not (r and h and h.Health > 0) then continue end
-			local off = (r.Position - me) * flat
-			local d = off.Magnitude
-			if d < bd and d > 0.1 then
-				local dir = off / d
-				local closing = -dir:Dot(r.AssemblyLinearVelocity * flat - mv)
-				if d <= close or dir:Dot(face) > 0.2 and closing > 2 then best, bd = r, d end
-			end
-		end
-		return best
-	end
-	function skl.step(now, b)
-		if now < nextat or not b or held() then return end
-		local own, tool = owner(b), chr and chr:FindFirstChildOfClass("Tool")
-		if own and own ~= lp or tool and tool.Name ~= "Dribble" then return end
-		local range = (md.r.on or md.r.inf) and (md.r.inf and math.huge or (md.r.sz or 5) + 2) or 6
-		if (b.Position - hrp.Position).Magnitude > math.min(range, 8) then return end
-		local t = tm()
-		if not t or t.GetUsing() then return end
-		if not foe() then return end
-		if not fetch() then
-			nextat = now + 1
-			return
-		end
-		if string.lower(md.sk.mode) == "custom" then
-			local seq = {}
-			for i = 1, 10 do
-				local k = string.lower(md.sk["k" .. i] or "none")
-				if k ~= "none" and keys[k] then seq[#seq + 1] = keys[k] end
-			end
-			if #seq == 0 then
-				nextat = now + 0.5
-				return
-			end
-			nextat = now + md.sk.delay / 1000 + (math.random() - 0.5) * 0.06
-			task.spawn(function()
-				for _, f in seq do
-					f()
-					task.wait(0.06)
-				end
-			end)
-			return
-		end
-		local set = sets[string.lower(md.sk.mode)]
-		if not set then nextat = now + 0.5; return end
-		local f = keys[set[flip and 2 or 1]] or keys[set[flip and 1 or 2]]
-		flip = not flip
-		if not f then
-			nextat = now + 0.5
-			return
-		end
-		nextat = now + md.sk.delay / 1000 + (math.random() - 0.5) * 0.06
-		task.spawn(f)
-	end
-	function skl.fire(k)
-		if not fetch() or not keys[k] then return false end
-		task.spawn(keys[k])
-		return true
-	end
-end
-local dom = {}
+local actionMod = {}
 do
 	local keys, keyq = {}, nil
 	local last, lastwin, lastt = 0, 0, 0
@@ -4537,7 +4427,7 @@ do
 	local function arrives(b, mv, far, size)
 		local rel = b.Position - hrp.Position
 		if mv.still and inside(rel, mv, far, size) then return true end
-		if not far and rel.Magnitude > md.d.dist then return false end
+		if not far and rel.Magnitude > cfg.d.dist then return false end
 		local v = b.AssemblyLinearVelocity - hrp.AssemblyLinearVelocity
 		local d = rel.Magnitude
 		if d > 1 and -rel:Dot(v) / d < 5 then return false end
@@ -4572,40 +4462,40 @@ do
 		return mine == nil or side(own) ~= mine
 	end
 	local function ready(now, b)
-		if not b or now - last < math.max(lastwin, md.d.cd) or held() then return false end
+		if not b or now - last < math.max(lastwin, cfg.d.cd) or held() then return false end
 		local t = tm()
 		return t ~= nil and not t.GetUsing()
 	end
-	function dom.step(now, b)
+	function actionMod.update(now, b)
 		if not ready(now, b) or owner(b) == lp then return end
-		try(now, b, md.d.mv, md.d.reach, md.d.rs)
+		try(now, b, cfg.d.mv, cfg.d.reach, cfg.d.rs)
 	end
-	function dom.tackle(now, b)
+	function actionMod.autoTackle(now, b)
 		if not (b and rival(owner(b))) or b:FindFirstChild("ReactDecline") or not ready(now, b) then return end
-		if now - lastt < md.t.ms / 1000 then return end
-		if try(now, b, "tackle", md.t.reach, md.t.rs) then lastt = now end
+		if now - lastt < cfg.t.ms / 1000 then return end
+		if try(now, b, "tackle", cfg.t.reach, cfg.t.rs) then lastt = now end
 	end
 end
-local plat = {}
+local platformMod = {}
 do
 	local cl, ids = rep:FindFirstChild("Client"), { pc = 1, mobile = 2, console = 3 }
 	local real = uis.GamepadEnabled and 3 or uis.TouchEnabled and 2 or 1
 	local con
 	local function apply()
-		local cur, want = lp:GetAttribute("Platform"), md.p.on and ids[md.p.v] or real
+		local cur, want = lp:GetAttribute("Platform"), cfg.p.on and ids[cfg.p.v] or real
 		if cl and cur ~= nil and cur ~= want then cl:FireServer("Platform", want) end
 	end
-	function plat.sync()
-		if md.p.on and not con then
+	function platformMod.refresh()
+		if cfg.p.on and not con then
 			con = lp:GetAttributeChangedSignal("Platform"):Connect(apply)
-		elseif not md.p.on and con then
+		elseif not cfg.p.on and con then
 			con:Disconnect()
 			con = nil
 		end
 		apply()
 	end
 end
-local shd = {}
+local shieldMod = {}
 do
 	local st, iv = 7, 0.02
 	local sbs, sbl = {}, {}
@@ -4636,8 +4526,8 @@ do
 		table.clear(sbl)
 		acc = 0
 	end
-	function shd.step(dt)
-		if not md.s.on then
+	function shieldMod.update(dt)
+		if not cfg.s.on then
 			if run then run = false; stopWatch() end
 			return
 		end
@@ -4650,7 +4540,7 @@ do
 		if not root then return end
 		local cr, cv = rep:FindFirstChild("ChangeOwner"), rep:FindFirstChild("ChangeValue")
 		if not (cr or cv) then return end
-		local rad = md.s.r or 7
+		local rad = cfg.s.r or 7
 		local pos = root.Position
 		for _, b in ipairs(sbl) do
 			if b.Parent and (b.Position - pos).Magnitude <= rad then
@@ -4661,14 +4551,14 @@ do
 			end
 		end
 	end
-	function shd.stop()
+	function shieldMod.disable()
 		run = false
 		stopWatch()
 	end
 end
-local fol = {}
+local followMod = {}
 do
-	local tag, bound, ctl = rnd(), false
+	local tag, bound, ctl = randTag(), false
 	local driving, lastDir = false, Vector3.zero
 	local jg, jr, jk, k1, k2, jd
 	local jc = {}
@@ -4684,7 +4574,7 @@ do
 		return d + s * t2 - 6 * t2 * t2
 	end
 	local function drive(d)
-		if md.f.legit and ctl and ctl.Move then
+		if cfg.f.legit and ctl and ctl.Move then
 			local ok = pcall(function() ctl:Move(d, false) end)
 			if ok then return end
 		end
@@ -4693,7 +4583,7 @@ do
 	local function release()
 		if driving then
 			pcall(function()
-				if md.f.legit and ctl and ctl.Move then ctl:Move(Vector3.zero, false) end
+				if cfg.f.legit and ctl and ctl.Move then ctl:Move(Vector3.zero, false) end
 				if hum then hum:Move(Vector3.zero, false) end
 			end)
 		end
@@ -4712,7 +4602,7 @@ do
 		jc.lo, jc.hi = H * 0.125, H * 0.64
 		vx, vy, fa = 0, 0, 0
 		jg = Instance.new("ScreenGui")
-		jg.Name, jg.ResetOnSpawn, jg.IgnoreGuiInset, jg.DisplayOrder = rnd(), false, true, 987
+		jg.Name, jg.ResetOnSpawn, jg.IgnoreGuiInset, jg.DisplayOrder = randTag(), false, true, 987
 		jg.Parent = hui
 		jr = Instance.new("Frame", jg)
 		jr.AnchorPoint, jr.Position, jr.Size, jr.BackgroundTransparency = Vector2.new(0.5, 0.5), UDim2.fromScale(0.1875, 0.764), UDim2.fromOffset(0, 0), 1
@@ -4808,7 +4698,7 @@ do
 			if ok and v then mv = v end
 		end
 		if mv.Magnitude > 0.05 then
-			if not (md.f.legit and driving and lastDir.Magnitude > 0 and mv.Unit:Dot(lastDir) > 0.9) then
+			if not (cfg.f.legit and driving and lastDir.Magnitude > 0 and mv.Unit:Dot(lastDir) > 0.9) then
 				mt = os.clock()
 			end
 		end
@@ -4817,7 +4707,7 @@ do
 			joySet(nil)
 			return
 		end
-		local b = near()
+		local b = closestBall()
 		if not b then
 			release()
 			joySet(nil)
@@ -4843,19 +4733,19 @@ do
 			joySet(nil)
 		end
 	end
-	function fol.sync()
-		if md.f.on and not bound then
+	function followMod.refresh()
+		if cfg.f.on and not bound then
 			bound = true
 			rs:BindToRenderStep(tag, Enum.RenderPriority.Input.Value + 1, walk)
-		elseif not md.f.on and bound then
+		elseif not cfg.f.on and bound then
 			bound = false
 			release()
 			rs:UnbindFromRenderStep(tag)
 		end
-		if md.f.on and md.f.joy ~= false then joyBuild() else joyHide() end
+		if cfg.f.on and cfg.f.joy ~= false then joyBuild() else joyHide() end
 	end
 end
-local ava = {}
+local avatarMod = {}
 do
 	local kinds = { Shirt = true, Pants = true, ShirtGraphic = true, BodyColors = true, CharacterMesh = true, Accessory = true }
 	local mine, worn, looks = {}, {}, {}
@@ -4894,7 +4784,7 @@ do
 		local a = h:FindFirstChildOfClass("Attachment")
 		local to = a and c:FindFirstChild(a.Name, true)
 		local w = Instance.new("Weld")
-		w.Name, w.Part0, w.Part1 = rnd(), h, to and to.Parent or c.Head
+		w.Name, w.Part0, w.Part1 = randTag(), h, to and to.Parent or c.Head
 		w.C0, w.C1 = to and a.CFrame or x.AttachmentPoint, to and to.CFrame or CFrame.new(0, 0.5, 0)
 		w.Parent = h
 		x.Parent = c
@@ -4918,20 +4808,20 @@ do
 		looks[id] = looks[id] or plrs:GetCharacterAppearanceAsync(id)
 		if my == tok and chr and hum then dress(chr, looks[id]) end
 	end
-	function ava.sync()
-		local want = md.a.on and md.a.n ~= "" and md.a.n or nil
+	function avatarMod.refresh()
+		local want = cfg.a.on and cfg.a.n ~= "" and cfg.a.n or nil
 		if want == cur then return end
 		cur, tok = want, tok + 1
 		undo()
-		if want then task.spawn(xpcall, wear, oops, want, tok) end
+		if want then task.spawn(xpcall, wear, reportError, want, tok) end
 	end
-	function ava.bind()
+	function avatarMod.attach()
 		undo()
 		cur = nil
-		ava.sync()
+		avatarMod.refresh()
 	end
 end
-local prd = {}
+local predictMod = {}
 do
 	local rp, tris, hex, pts = RaycastParams.new(), {}, {}, {}
 	local bulkp, bulkc, sig, rim = {}, {}, { n = -1 }, {}
@@ -4944,7 +4834,7 @@ do
 		local p = pool[i]
 		if p then return p end
 		p = Instance.new("Part")
-		p.Name, p.Material, p.Transparency = rnd(), Enum.Material.Neon, 1
+		p.Name, p.Material, p.Transparency = randTag(), Enum.Material.Neon, 1
 		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
 		p.Parent = fold
 		pool[i], sig.dirty = p, true
@@ -4961,7 +4851,7 @@ do
 		rp.FilterDescendantsInstances = { fold, b, ws:FindFirstChild("WorkspaceCharacters"), chr }
 		local hit = ws:Raycast(b.Position, Vector3.new(0, -60, 0), rp)
 		local floor = (hit and hit.Position.Y or b.Position.Y - 1.25) + 1.25
-		local n, _, _, px, py, pz = gk.path(b, now, floor, nil, 150)
+		local n, _, _, px, py, pz = keeperMod.solvePath(b, now, floor, nil, 150)
 		local c = 1
 		pts[1] = b.Position
 		for i = 2, n, 2 do
@@ -4997,7 +4887,7 @@ do
 	end
 	local function draw(first, land)
 		shown = true
-		local eye, col = ws.CurrentCamera.CFrame.Position, md.v.c
+		local eye, col = ws.CurrentCamera.CFrame.Position, cfg.v.c
 		local total = 0
 		for i = first + 1, land do total += (pts[i] - pts[i - 1]).Magnitude end
 		local gap = math.max(2.6, total / 24)
@@ -5029,7 +4919,7 @@ do
 		sig.size, sig.col, sig.n, sig.dirty = size, col, n, false
 	end
 	local function frame()
-		local b, now = near(), os.clock()
+		local b, now = closestBall(), os.clock()
 		local v = b and b.AssemblyLinearVelocity
 		if not v or v.Magnitude < 3 or held() then return hide() end
 		if now - at >= 0.1 or (v - lv).Magnitude > 8 then at, lv, last = now, v, trace(b, now) end
@@ -5037,12 +4927,12 @@ do
 		pts[first] = b.Position
 		draw(first, last)
 	end
-	function prd.sync()
-		if md.v.on and not con then
+	function predictMod.refresh()
+		if cfg.v.on and not con then
 			fold = Instance.new("Folder")
-			fold.Name, fold.Parent = rnd(), ws.CurrentCamera
-			con = rs.PreRender:Connect(function() xpcall(frame, oops) end)
-		elseif not md.v.on and con then
+			fold.Name, fold.Parent = randTag(), ws.CurrentCamera
+			con = rs.PreRender:Connect(function() xpcall(frame, reportError) end)
+		elseif not cfg.v.on and con then
 			con:Disconnect()
 			fold:Destroy()
 			con, fold, shown = nil, nil, false
@@ -5051,13 +4941,13 @@ do
 		end
 	end
 end
-local xcfg, xflg, xync, xstep = { aim = false, aimpower = 2.5, aimmode = "Legit", arrows = false, perfectangler = false }, {}, nil, nil
-local function xscfg(k, v)
-	xcfg[k] = v
+local aimCfg, aimHooks, aimRefresh, aimTicker = { curveAim = false, aimpower = 2.5, aimmode = "Legit", arrows = false, perfectangler = false }, {}, nil, nil
+local function setAimOpt(k, v)
+	aimCfg[k] = v
 end
-local hcfg = { HamboloEnabled = false, AlturaHambolo = 3, DistanciaMinima = 7, AutoJump = false, AlturaAutoJump = 8, AutoDomain = false }
+local hamboloCfg = { HamboloEnabled = false, AlturaHambolo = 3, DistanciaMinima = 7, AutoJump = false, AlturaAutoJump = 8, AutoDomain = false }
 local alth = { 2, 3.2, 4.2, 5, 5.8 }
-local hU, hV, lAJ, lJ, jC = 0, 0, 0, 0
+local hamboloUntil, hV, lAJ, lJ, jC = 0, 0, 0, 0
 local xdk, xwh = Color3.fromHex("#22252b"), Color3.new(1, 1, 1)
 local function xtwp(o, t, p) tw:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), p):Play() end
 local function xcrnr(o, r) Instance.new("UICorner", o).CornerRadius = UDim.new(0, r) end
@@ -5096,7 +4986,7 @@ local function xfallH(b)
 	local ref = (head and head.Parent) and head.Position or (hrp.Position + Vector3.new(0, 2.2, 0))
 	local vy = b.AssemblyLinearVelocity.Y
 	if vy >= -0.5 or b.Position.Y <= (ref.Y - 1.5) then return false end
-	local lim = md.d.reach and md.d.rs or math.max(md.d.dist or 15, 7)
+	local lim = cfg.d.reach and cfg.d.rs or math.max(cfg.d.dist or 15, 7)
 	if (b.Position - ref).Magnitude > lim then return false end
 	local dh, tq = ((b.Position - ref) * flat).Magnitude, math.max(0.05, (b.Position.Y - ref.Y) / math.max(1, -vy))
 	return dh <= math.max(3.5, lim * 0.65) or (((b.Position + b.AssemblyLinearVelocity * tq) - ref) * flat).Magnitude <= 3.5
@@ -5146,9 +5036,9 @@ do
 		return true
 	end
 	xhamboloDom = function(now, b)
-		if not (hcfg.HamboloEnabled and hcfg.AutoDomain) then return end
-		if not b or now - last < math.max(lastw, md.d.cd or 0) or not xfallH(b) then return end
-		local m = mvs[md.d.mv] or mvs.chest
+		if not (hamboloCfg.HamboloEnabled and hamboloCfg.AutoDomain) then return end
+		if not b or now - last < math.max(lastw, cfg.d.cd or 0) or not xfallH(b) then return end
+		local m = mvs[cfg.d.mv] or mvs.chest
 		local btn = m.btn and mbtn(m.btn)
 		if btn and firesignal then
 			last, lastw = now, m.w
@@ -5168,14 +5058,14 @@ do
 	end
 end
 local function xstH()
-	if not (hcfg.HamboloEnabled and hrp) then return end
-	local b = near()
-	if not b or xonG(b) or b.Position.Y <= (hrp.Position.Y + 0.5) or (b.Position - hrp.Position).Magnitude > hcfg.DistanciaMinima then return end
-	local n = math.clamp(math.floor(hcfg.AlturaHambolo + 0.5), 1, 5)
-	hV, hU = math.sqrt(math.max(0, 2 * ws.Gravity * (alth[n] or 4.2))), os.clock() + 0.22
+	if not (hamboloCfg.HamboloEnabled and hrp) then return end
+	local b = closestBall()
+	if not b or xonG(b) or b.Position.Y <= (hrp.Position.Y + 0.5) or (b.Position - hrp.Position).Magnitude > hamboloCfg.DistanciaMinima then return end
+	local n = math.clamp(math.floor(hamboloCfg.AlturaHambolo + 0.5), 1, 5)
+	hV, hamboloUntil = math.sqrt(math.max(0, 2 * ws.Gravity * (alth[n] or 4.2))), os.clock() + 0.22
 end
 local function xtrJ()
-	if hcfg.HamboloEnabled and os.clock() - lJ >= 0.15 then
+	if hamboloCfg.HamboloEnabled and os.clock() - lJ >= 0.15 then
 		lJ = os.clock()
 		xstH()
 	end
@@ -5194,10 +5084,10 @@ local function xbndC(c)
 	jC = h.StateChanged:Connect(function(_, ns) if ns == Enum.HumanoidStateType.Jumping then xtrJ() end end)
 	h.Jumping:Connect(function(a) if a then xtrJ() end end)
 end
-cons[#cons + 1] = uis.JumpRequest:Connect(xtrJ)
+conns[#conns + 1] = uis.JumpRequest:Connect(xtrJ)
 if lp.Character then task.spawn(xbndC, lp.Character) end
-cons[#cons + 1] = lp.CharacterAdded:Connect(xbndC)
-local aim = {}
+conns[#conns + 1] = lp.CharacterAdded:Connect(xbndC)
+local curveAim = {}
 do
 	local tgt, mk, bl, lbv, kat
 	local rays = RaycastParams.new()
@@ -5214,7 +5104,7 @@ do
 		end
 		mk.Position = tgt + Vector3.new(0, 1, 0)
 	end
-	function aim.save(sl)
+	function curveAim.lockTarget(sl)
 		local cam = ws.CurrentCamera
 		local ray = cam:ViewportPointToRay(cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2)
 		rays.FilterDescendantsInstances = { cam, chr }
@@ -5222,18 +5112,18 @@ do
 		put(hit and hit.Position or ray.Origin + ray.Direction * 50)
 		if not sl and tcsNotify then tcsNotify("Target saved") end
 	end
-	function aim.nudge(d)
-		if not tgt then aim.save(true) end
+	function curveAim.shiftTarget(d)
+		if not tgt then curveAim.lockTarget(true) end
 		local f = ws.CurrentCamera.CFrame.LookVector * flat
 		f = f.Magnitude < 0.01 and Vector3.new(0, 0, -1) or f.Unit
 		local r = Vector3.new(-f.Z, 0, f.X)
 		put(tgt + (d == "up" and Vector3.new(0, 1, 0) or d == "down" and Vector3.new(0, -1, 0) or d == "right" and r or -r))
 	end
-	function aim.clear()
+	function curveAim.dropTarget()
 		tgt, bl = nil, nil
 		if mk then mk:Destroy(); mk = nil end
 	end
-	function aim.step(now, b, dt)
+	function curveAim.update(now, b, dt)
 		if not tgt then return end
 		local bv = b and b:FindFirstChild(lp.Name)
 		if bv and bv ~= lbv and bv:IsA("BodyVelocity") and bv.Velocity.Magnitude >= 45 then lbv, bl, kat = bv, b, now end
@@ -5247,15 +5137,15 @@ do
 			if sp >= 8 then bl = nil end
 			return
 		end
-		local st = xcfg.aimmode == "Blatant" and math.min(xcfg.aimpower * 1.45 * math.max(0.25, 1 - el / 1.35) * dt * 10, 0.45) or math.min(xcfg.aimpower * 0.37 * math.max(0, 1 - el / 1.35) * dt, 0.039)
+		local st = aimCfg.aimmode == "Blatant" and math.min(aimCfg.aimpower * 1.45 * math.max(0.25, 1 - el / 1.35) * dt * 10, 0.45) or math.min(aimCfg.aimpower * 0.37 * math.max(0, 1 - el / 1.35) * dt, 0.039)
 		tb.AssemblyLinearVelocity = hv.Unit:Lerp(to.Unit, st).Unit * sp + Vector3.new(0, v.Y, 0)
 	end
 end
-local aui = {}
+local arrowPanel = {}
 do
 	local g, fr, cn
 	local gr, gd = Color3.fromRGB(165, 165, 172), Color3.fromRGB(115, 115, 122)
-	function aui.set(on)
+	function arrowPanel.toggle(on)
 		if on == (g ~= nil) then return end
 		if not on then
 			for _, c in cn or {} do c:Disconnect() end
@@ -5265,7 +5155,7 @@ do
 		end
 		cn = {}
 		g = Instance.new("ScreenGui", hui)
-		g.Name, g.ResetOnSpawn, g.IgnoreGuiInset, g.DisplayOrder = "wolfzarrows", false, true, 988
+		g.Name, g.ResetOnSpawn, g.IgnoreGuiInset, g.DisplayOrder = "tcsArrows", false, true, 988
 		fr = Instance.new("Frame", g)
 		fr.Size, fr.Position = UDim2.fromOffset(146, 126), UDim2.new(1, -166, 0.5, -63)
 		fr.BackgroundColor3, fr.BorderSizePixel = gr, 0
@@ -5285,7 +5175,7 @@ do
 			cn[#cn + 1] = btn.MouseButton1Click:Connect(function()
 				xtwp(btn, 0.08, { BackgroundColor3 = gd, TextColor3 = xwh })
 				task.delay(0.12, function() if btn.Parent then xtwp(btn, 0.12, { BackgroundColor3 = gr, TextColor3 = xdk }) end end)
-				aim.nudge(d)
+				curveAim.shiftTarget(d)
 			end)
 		end
 		mk("Ã¢â€ â€˜", "up", 54, 30)
@@ -5295,7 +5185,7 @@ do
 		xdrag(cn, fr, hd)
 	end
 end
-local ang = {}
+local anglerBar = {}
 do
 	local en, tote, act = false, { [Enum.KeyCode.R] = true, [Enum.KeyCode.T] = true }, {}
 	local aV, aB, vC, bV, nv, nb, cn = nil, nil, nil, nil, 0, 0
@@ -5330,7 +5220,7 @@ do
 		if v then bv(v); sv(v, t) end
 		if b and not b.Value then sv(b, true) end
 	end
-	function ang.set(on)
+	function anglerBar.toggle(on)
 		on = not not on
 		if en == on then return end
 		en = on
@@ -5352,71 +5242,70 @@ do
 		step()
 	end
 end
-xync = function()
-	if xcfg.aim and not xstep then
-		xstep = rs.Heartbeat:Connect(function(dt) if hrp and hum and hrp.Parent then aim.step(os.clock(), near(), dt) end end)
-	elseif not xcfg.aim and xstep then
-		xstep:Disconnect()
-		xstep = nil
+aimRefresh = function()
+	if aimCfg.curveAim and not aimTicker then
+		aimTicker = rs.Heartbeat:Connect(function(dt) if hrp and hum and hrp.Parent then curveAim.update(os.clock(), closestBall(), dt) end end)
+	elseif not aimCfg.curveAim and aimTicker then
+		aimTicker:Disconnect()
+		aimTicker = nil
 	end
-	if not xcfg.aim then aim.clear() end
-	aui.set(xcfg.arrows)
-	ang.set(xcfg.perfectangler)
+	if not aimCfg.curveAim then curveAim.dropTarget() end
+	arrowPanel.toggle(aimCfg.arrows)
+	anglerBar.toggle(aimCfg.perfectangler)
 end
-local function xsflg(k, v)
-	if xcfg[k] == v then return end
-	xscfg(k, v)
-	xync()
-	for _, f in xflg[k] or {} do f(v) end
+local function setAimFlag(k, v)
+	if aimCfg[k] == v then return end
+	setAimOpt(k, v)
+	aimRefresh()
+	for _, f in aimHooks[k] or {} do f(v) end
 end
 do
 	local hb
 	local function step(dt)
 		if not (hrp and hum and hrp.Parent) then return end
-		local now, b = os.clock(), near()
-		if md.g.dive then gk.dive(now) end
-		if md.g.legitdive then gk.legitdive(now) end
-		if md.g.catch then gk.catch(now, b) end
-		if md.l.on then leg.step(b) end
-		if md.s.on then shd.step(dt) end
-		if md.d.on then dom.step(now, b) end
-		if md.t.on then dom.tackle(now, b) end
-		if md.sp.on then spass.step(b) end
-		if md.sk.on then skl.step(now, b) end
-		if hcfg.HamboloEnabled and b and now < hU then
+		local now, b = os.clock(), closestBall()
+		if cfg.g.dive then keeperMod.dive(now) end
+		if cfg.g.legitdive then keeperMod.legitdive(now) end
+		if cfg.g.catch then keeperMod.catch(now, b) end
+		if cfg.l.on then legSwap.update(b) end
+		if cfg.s.on then shieldMod.update(dt) end
+		if cfg.d.on then actionMod.update(now, b) end
+		if cfg.t.on then actionMod.autoTackle(now, b) end
+		if cfg.sp.on then passAssist.update(b) end
+		if hamboloCfg.HamboloEnabled and b and now < hamboloUntil then
 			if xonG(b) or b.Position.Y <= (hrp.Position.Y + 0.5) then
-				hU = 0
+				hamboloUntil = 0
 			else
 				pcall(function() if sethiddenproperty then sethiddenproperty(b, "NetworkIsSleeping", false) end end)
 				b.AssemblyLinearVelocity = Vector3.new(b.AssemblyLinearVelocity.X, hV, b.AssemblyLinearVelocity.Z)
 			end
 		end
-		if hcfg.AutoJump and b then
+		if hamboloCfg.AutoJump and b then
 			local dh, ab = ((b.Position - hrp.Position) * flat).Magnitude, b.Position.Y - hrp.Position.Y
-			if dh <= hcfg.AlturaAutoJump and ab >= -2 and ab <= hcfg.AlturaAutoJump and now - lAJ >= 0.35 and hum.FloorMaterial ~= Enum.Material.Air then
+			if dh <= hamboloCfg.AlturaAutoJump and ab >= -2 and ab <= hamboloCfg.AlturaAutoJump and now - lAJ >= 0.35 and hum.FloorMaterial ~= Enum.Material.Air then
 				lAJ = now
 				xfcJ()
 			end
 		end
 		xhamboloDom(now, b)
-		rch.step(now, b)
+		reachMod.update(now, b)
 	end
 	sync = function()
-		local on = md.r.on or md.r.inf or md.b.on or md.g.dive or md.g.legitdive or md.g.catch
-			or md.l.on or md.s.on or md.d.on or md.t.on or md.sk.on or md.sp.on
-			or hcfg.HamboloEnabled or hcfg.AutoJump
-		rch.sync()
-		prd.sync()
-		plat.sync()
-		fol.sync()
-		ava.sync()
-		if not md.s.on then shd.stop() end
+		local on = cfg.r.on or cfg.r.inf or cfg.b.on or cfg.g.dive or cfg.g.legitdive or cfg.g.catch
+			or cfg.l.on or cfg.s.on or cfg.d.on or cfg.t.on or cfg.sp.on
+			or hamboloCfg.HamboloEnabled or hamboloCfg.AutoJump
+		reachMod.refresh()
+		predictMod.refresh()
+		platformMod.refresh()
+		followMod.refresh()
+		avatarMod.refresh()
+		if not cfg.s.on then shieldMod.disable() end
 		if on and not hb then
-			hb = rs.Heartbeat:Connect(function(dt) xpcall(step, oops, dt) end)
+			hb = rs.Heartbeat:Connect(function(dt) xpcall(step, reportError, dt) end)
 		elseif not on and hb then
 			hb:Disconnect()
 			hb = nil
-			rch.stop()
+			reachMod.stop()
 		end
 	end
 end
@@ -5426,26 +5315,26 @@ do
 		c = c or lp.Character
 		if not c then return end
 		chr, hrp, hum, head = c, nil, nil, nil
-		table.clear(lmb)
-		for _, x in arm do x:Disconnect() end
-		table.clear(arm)
-		rch.bind()
+		table.clear(limbs)
+		for _, x in armConns do x:Disconnect() end
+		table.clear(armConns)
+		reachMod.attach()
 		local h, r = c:WaitForChild("Humanoid"), c:WaitForChild("HumanoidRootPart")
 		for _, n in lnm do
 			local p = c:WaitForChild(n, 5)
-			if p then lmb[#lmb + 1] = p end
+			if p then limbs[#limbs + 1] = p end
 		end
 		if chr ~= c then return end
 		hum, hrp, head = h, r, c:FindFirstChild("Head")
-		rch.bind()
-		ava.bind()
+		reachMod.attach()
+		avatarMod.attach()
 		local ra = c:FindFirstChild("Right Arm")
 		if not ra then return end
-		arm[1] = ra.ChildAdded:Connect(function(o) if o.Name == "handsOn" and (md.g.dive or md.g.legitdive or md.g.catch) then gk.settle() end end)
-		arm[2] = ra.ChildRemoved:Connect(function(o) if o.Name == "handsOn" then gk.free() end end)
+		armConns[1] = ra.ChildAdded:Connect(function(o) if o.Name == "handsOn" and (cfg.g.dive or cfg.g.legitdive or cfg.g.catch) then keeperMod.onCatch() end end)
+		armConns[2] = ra.ChildRemoved:Connect(function(o) if o.Name == "handsOn" then keeperMod.release() end end)
 	end
 	if lp.Character then task.spawn(bind, lp.Character) end
-	cons[#cons + 1] = lp.CharacterAdded:Connect(bind)
+	conns[#conns + 1] = lp.CharacterAdded:Connect(bind)
 end
 
 
@@ -5459,13 +5348,13 @@ end
 		})
 		tcsNotify = function(msg) pcall(function() win:Notify(msg) end) end
 
-		-- defaults que no vea hub vinham da UI WindUI (aqui nascem nos controles)
-		md.r.sz = md.r.sz or 10
-		md.b.sz = md.b.sz or 10
-		md.g.cr = md.g.cr or 7
-		md.r.c = Color3.new(1, 1, 1)
-		md.b.c = Color3.new(1, 1, 1)
-		md.f.joy = false
+		-- defaults iniciais lidos pelo motor (os valores nascem nos controles)
+		cfg.r.sz = cfg.r.sz or 10
+		cfg.b.sz = cfg.b.sz or 10
+		cfg.g.cr = cfg.g.cr or 7
+		cfg.r.c = Color3.new(1, 1, 1)
+		cfg.b.c = Color3.new(1, 1, 1)
+		cfg.f.joy = false
 
 		local refs = {}
 		local function track(name, ctrl)
@@ -5473,7 +5362,7 @@ end
 			return ctrl
 		end
 
-		-- ---------- visuais da bola (Ball ESP / Ball Trail, portados do EMF) ----------
+		-- ---------- visuais da bola (Ball ESP / Ball Trail) ----------
 		-- o jogo remove Highlight filho direto da bola; por isso o Highlight mora numa pasta da camera com Adornee = bola
 		local esp = { on = false, fill = Color3.new(1, 1, 1), fa = 0.5, outline = Color3.fromRGB(200, 200, 200), oa = 1, items = {}, folder = nil }
 		-- o jogo destroi Attachment filho da bola; o Trail fica num Part-ancora nosso (pasta da camera) que segue a bola
@@ -5481,8 +5370,8 @@ end
 		local visCon
 		local function ballList()
 			local out = {}
-			for b in bls do
-				if b.Parent and isb(b) then out[#out + 1] = b end
+			for b in ballSet do
+				if b.Parent and isBall(b) then out[#out + 1] = b end
 			end
 			return out
 		end
@@ -5491,7 +5380,7 @@ end
 			if trl.folder and trl.folder.Parent == cam then return trl.folder end
 			if trl.folder then pcall(function() trl.folder:Destroy() end) end
 			local f = Instance.new("Folder")
-			f.Name = rnd()
+			f.Name = randTag()
 			f.Parent = cam
 			trl.folder = f
 			return f
@@ -5508,7 +5397,7 @@ end
 		local function trailAdd(b)
 			if trl.items[b] then return end
 			local ap = Instance.new("Part")
-			ap.Name = rnd()
+			ap.Name = randTag()
 			ap.Anchored, ap.CanCollide, ap.CanTouch, ap.CanQuery, ap.CastShadow, ap.Massless = true, false, false, false, false, true
 			ap.Transparency = 1
 			ap.Size = Vector3.new(0.01, 0.01, 0.01)
@@ -5540,7 +5429,7 @@ end
 			if esp.folder and esp.folder.Parent == cam then return esp.folder end
 			if esp.folder then pcall(function() esp.folder:Destroy() end) end
 			local f = Instance.new("Folder")
-			f.Name = rnd()
+			f.Name = randTag()
 			f.Parent = cam
 			esp.folder = f
 			return f
@@ -5638,14 +5527,14 @@ end
 		local tabBola = win:Tab("Bola", "volleyball")
 
 		local reachCtrl, infCtrl, ballReachCtrl
-		local reachCard = tabBola:Card("Reach", "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s", { side = "left" })
+		local reachCard = tabBola:Card("Reach", "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s. Bola chutada por outro jogador (BodyVelocity de outro nome ou em voo): ima (vector magnet) adota a BV, puxa a bola para os pes e pede posse com ChangeOwner/React, em alcance de 3x o Reach Size (minimo 30)", { side = "left" })
 		reachCtrl = track("reach", reachCard:Checkbox("Reach", {
 			default = false,
 			callback = function(v)
-				md.r.on = v
+				cfg.r.on = v
 				if v then
-					if md.r.inf then md.r.inf = false if infCtrl then infCtrl:Set(false, true) end end
-					if md.b.on then md.b.on = false if ballReachCtrl then ballReachCtrl:Set(false, true) end end
+					if cfg.r.inf then cfg.r.inf = false if infCtrl then infCtrl:Set(false, true) end end
+					if cfg.b.on then cfg.b.on = false if ballReachCtrl then ballReachCtrl:Set(false, true) end end
 				end
 				sync()
 			end,
@@ -5654,62 +5543,62 @@ end
 		infCtrl = track("reachInf", reachCard:Checkbox("Infinite Reach", {
 			default = false,
 			callback = function(v)
-				md.r.inf = v
+				cfg.r.inf = v
 				if v then
-					if md.r.on then md.r.on = false if reachCtrl then reachCtrl:Set(false, true) end end
-					if md.b.on then md.b.on = false if ballReachCtrl then ballReachCtrl:Set(false, true) end end
+					if cfg.r.on then cfg.r.on = false if reachCtrl then reachCtrl:Set(false, true) end end
+					if cfg.b.on then cfg.b.on = false if ballReachCtrl then ballReachCtrl:Set(false, true) end end
 				end
 				sync()
 			end,
 		}))
 		track("reachSz", reachCard:Slider("Reach Size", {
-			min = 0.5, max = 100, step = 0.5, default = md.r.sz, format = "%.1f st",
-			callback = function(v) md.r.sz = v sync() end,
+			min = 0.5, max = 100, step = 0.5, default = cfg.r.sz, format = "%.1f st",
+			callback = function(v) cfg.r.sz = v sync() end,
 		}))
 		track("reachVis", reachCard:Checkbox("Visualizer", {
 			default = false,
-			callback = function(v) md.r.vis = v sync() end,
+			callback = function(v) cfg.r.vis = v sync() end,
 		}))
 		track("reachCol", reachCard:Color("Visualizer Color", {
 			default = Color3.new(1, 1, 1), alpha = 0.2,
-			callback = function(c, a) md.r.c, md.r.a = c, 1 - a end,
+			callback = function(c, a) cfg.r.c, cfg.r.a = c, 1 - a end,
 		}))
 
 		local ballCard = tabBola:Card("Reach Ball", "Reach com o alcance e o visualizador na bola (tamanho = distancia maxima membro-bola)", { side = "left" })
 		ballReachCtrl = track("ballReach", ballCard:Checkbox("Ball Reach", {
 			default = false,
 			callback = function(v)
-				md.b.on = v
+				cfg.b.on = v
 				if v then
-					if md.r.on then md.r.on = false if reachCtrl then reachCtrl:Set(false, true) end end
-					if md.r.inf then md.r.inf = false if infCtrl then infCtrl:Set(false, true) end end
+					if cfg.r.on then cfg.r.on = false if reachCtrl then reachCtrl:Set(false, true) end end
+					if cfg.r.inf then cfg.r.inf = false if infCtrl then infCtrl:Set(false, true) end end
 				end
 				sync()
 			end,
 		}))
 		ballCard:Keybind("Ball Reach Key", { default = nil, mode = "Toggle", sync = ballReachCtrl })
 		track("ballReachSz", ballCard:Slider("Ball Reach Size", {
-			min = 0.5, max = 100, step = 0.5, default = md.b.sz, format = "%.1f st",
-			callback = function(v) md.b.sz = v sync() end,
+			min = 0.5, max = 100, step = 0.5, default = cfg.b.sz, format = "%.1f st",
+			callback = function(v) cfg.b.sz = v sync() end,
 		}))
 		track("ballReachVis", ballCard:Checkbox("Visualizer", {
 			default = false,
-			callback = function(v) md.b.vis = v sync() end,
+			callback = function(v) cfg.b.vis = v sync() end,
 		}))
 		track("ballReachCol", ballCard:Color("Visualizer Color", {
 			default = Color3.new(1, 1, 1), alpha = 0.2,
-			callback = function(c, a) md.b.c, md.b.a = c, 1 - a end,
+			callback = function(c, a) cfg.b.c, cfg.b.a = c, 1 - a end,
 		}))
 
 		local shieldCard = tabBola:Card("Shield", "Trava a posse: 7x ChangeOwner + ChangeValue por TPS dentro do raio, a cada 0.02 s", { side = "left" })
 		local shieldCtrl = track("shield", shieldCard:Checkbox("Shield", {
 			default = false,
-			callback = function(v) md.s.on = v sync() end,
+			callback = function(v) cfg.s.on = v sync() end,
 		}))
 		shieldCard:Keybind("Shield Key", { default = nil, mode = "Toggle", sync = shieldCtrl })
 		track("shieldRange", shieldCard:Slider("Shield Range", {
-			min = 2, max = 12, step = 1, default = md.s.r, format = "%.0f st",
-			callback = function(v) md.s.r = v end,
+			min = 2, max = 12, step = 1, default = cfg.s.r, format = "%.0f st",
+			callback = function(v) cfg.s.r = v end,
 		}))
 
 		local espCard = tabBola:Card("Ball ESP", "Highlight na bola (contorno cinza + preenchimento branco translucido)", { side = "left" })
@@ -5729,14 +5618,14 @@ end
 		local predCard = tabBola:Card("Ball Predict", "Trajetoria prevista da bola em triangulos + circulo de pouso", { side = "right" })
 		track("predict", predCard:Checkbox("Trajectory", {
 			default = false,
-			callback = function(v) md.v.on = v sync() end,
+			callback = function(v) cfg.v.on = v sync() end,
 		}))
 		track("predictCol", predCard:Color("Predict Color", {
 			default = Color3.new(1, 1, 1), opacity = false,
-			callback = function(c) md.v.c = c end,
+			callback = function(c) cfg.v.c = c end,
 		}))
 
-		local trailCard = tabBola:Card("Ball Trail", "Rastro na bola: Trail preso em dois Attachment (Wyse_Trail0/1 -> TCS_Trail0/1)", { side = "right" })
+		local trailCard = tabBola:Card("Ball Trail", "Rastro na bola: Trail preso em dois Attachment na bola (TCS_Trail0/1)", { side = "right" })
 		track("trail", trailCard:Checkbox("Ball Trail", {
 			default = false,
 			callback = function(v) trl.on = v visSync() end,
@@ -5756,120 +5645,92 @@ end
 		local tackleCard = tabAuto:Card("Auto Tackle", "ChangeOwner(bola, \"Tackle\") quando a bola passa perto de um rival", { side = "left" })
 		local tackleCtrl = track("tackle", tackleCard:Checkbox("Auto Tackle", {
 			default = false,
-			callback = function(v) md.t.on = v sync() end,
+			callback = function(v) cfg.t.on = v sync() end,
 		}))
 		tackleCard:Keybind("Auto Tackle Key", { default = nil, mode = "Toggle", sync = tackleCtrl })
 		track("tackleMs", tackleCard:Slider("Tackle Ms", {
-			min = 1, max = 1000, step = 5, default = md.t.ms, format = "%.0f ms",
-			callback = function(v) md.t.ms = v end,
+			min = 1, max = 1000, step = 5, default = cfg.t.ms, format = "%.0f ms",
+			callback = function(v) cfg.t.ms = v end,
 		}))
 		track("tackleReach", tackleCard:Checkbox("Custom Reach", {
 			default = false,
-			callback = function(v) md.t.reach = v end,
+			callback = function(v) cfg.t.reach = v end,
 		}))
 		track("tackleRs", tackleCard:Slider("Reach Size", {
-			min = 1, max = 45, step = 0.5, default = md.t.rs, format = "%.1f st",
-			callback = function(v) md.t.rs = v end,
+			min = 1, max = 45, step = 0.5, default = cfg.t.rs, format = "%.1f st",
+			callback = function(v) cfg.t.rs = v end,
 		}))
 
 		local domCard = tabAuto:Card("Auto Domain", "Domina a bola que chega: Chest / Stop Ball / Precision Dribble (firesignal ou KeyF/KeyQ)", { side = "left" })
 		local domCtrl = track("domain", domCard:Checkbox("Auto Domain", {
 			default = false,
-			callback = function(v) md.d.on = v sync() end,
+			callback = function(v) cfg.d.on = v sync() end,
 		}))
 		domCard:Keybind("Auto Domain Key", { default = nil, mode = "Toggle", sync = domCtrl })
 		track("domainMove", domCard:Dropdown("Move", {
-			items = { "chest", "stop ball", "precision dribble" }, default = md.d.mv,
-			callback = function(_, name) md.d.mv = name end,
+			items = { "chest", "stop ball", "precision dribble" }, default = cfg.d.mv,
+			callback = function(_, name) cfg.d.mv = name end,
 		}))
 		track("domainDist", domCard:Slider("Distance", {
-			min = 1, max = 30, step = 1, default = md.d.dist, format = "%.0f st",
-			callback = function(v) md.d.dist = v end,
+			min = 1, max = 30, step = 1, default = cfg.d.dist, format = "%.0f st",
+			callback = function(v) cfg.d.dist = v end,
 		}))
 		track("domainCd", domCard:Slider("Cooldown", {
-			min = 0, max = 0.5, step = 0.05, default = md.d.cd, format = "%.2f s",
-			callback = function(v) md.d.cd = v end,
+			min = 0, max = 0.5, step = 0.05, default = cfg.d.cd, format = "%.2f s",
+			callback = function(v) cfg.d.cd = v end,
 		}))
 		track("domainReach", domCard:Checkbox("Custom Reach", {
 			default = false,
-			callback = function(v) md.d.reach = v end,
+			callback = function(v) cfg.d.reach = v end,
 		}))
 		track("domainRs", domCard:Slider("Reach Size", {
-			min = 1, max = 45, step = 0.5, default = md.d.rs, format = "%.1f st",
-			callback = function(v) md.d.rs = v end,
+			min = 1, max = 45, step = 0.5, default = cfg.d.rs, format = "%.1f st",
+			callback = function(v) cfg.d.rs = v end,
 		}))
 
 		local legCard = tabAuto:Card("Auto Leg", "Troca o pe (ToolManagement R/L + botao Foot) conforme o lado de onde a bola chega", { side = "left" })
-		local legCtrl = track("leg", legCard:Checkbox("Auto Leg", {
+		local legCtrl = track("legSwap", legCard:Checkbox("Auto Leg", {
 			default = false,
-			callback = function(v) md.l.on = v sync() end,
+			callback = function(v) cfg.l.on = v sync() end,
 		}))
 		legCard:Keybind("Auto Leg Key", { default = nil, mode = "Toggle", sync = legCtrl })
-
-		local skillCard = tabAuto:Card("Auto Skill", "Com a bola e um rival perto: executa a skill (inputs das GuiButton via firesignal)", { side = "left" })
-		local skillCtrl = track("skill", skillCard:Checkbox("Auto Skill", {
-			default = false,
-			callback = function(v) md.sk.on = v sync() end,
-		}))
-		skillCard:Keybind("Auto Skill Key", { default = nil, mode = "Toggle", sync = skillCtrl })
-		track("skillMode", skillCard:Dropdown("Mode", {
-			items = { "lateral", "drag back", "lambreta", "fake shot", "custom" }, default = md.sk.mode,
-			callback = function(_, name) md.sk.mode = name end,
-		}))
-		track("skillDelay", skillCard:Slider("Delay", {
-			min = 100, max = 800, step = 10, default = md.sk.delay, format = "%.0f ms",
-			callback = function(v) md.sk.delay = v end,
-		}))
-		skillCard:Divider()
-		for i = 1, 10 do
-			local key = "k" .. i
-			local cur = md.sk[key]
-			track("skillKey" .. i, skillCard:Input("Skill " .. i .. " (custom)", {
-				default = (cur == nil or cur == "none") and "" or cur,
-				placeholder = "q / e / r / t / y / f / g / h / z / x / c / v / b / n / m",
-				callback = function(v)
-					local s = string.lower(string.match(tostring(v or ""), "^%s*(.-)%s*$") or "")
-					md.sk[key] = s == "" and "none" or s
-				end,
-			}))
-		end
 
 		local followCard = tabAuto:Card("Auto Follow", "Humanoid:Move() na direcao da bola com previsao (para quando voce move o controle)", { side = "right" })
 		local followCtrl = track("follow", followCard:Checkbox("Follow Ball", {
 			default = false,
-			callback = function(v) md.f.on = v sync() end,
+			callback = function(v) cfg.f.on = v sync() end,
 		}))
 		followCard:Keybind("Follow Ball Key", { default = nil, mode = "Toggle", sync = followCtrl })
 		track("followCtl", followCard:Checkbox("Joystick (PlayerModule)", {
 			default = false,
-			callback = function(v) md.f.legit = v sync() end,
+			callback = function(v) cfg.f.legit = v sync() end,
 		}))
 		track("followJoy", followCard:Checkbox("Show Joystick", {
 			default = false,
-			callback = function(v) md.f.joy = v sync() end,
+			callback = function(v) cfg.f.joy = v sync() end,
 		}))
 
 		local hamCard = tabAuto:Card("Hambolo", "No pulo: levanta a bola (AssemblyLinearVelocity.Y) por ~0.22 s para passar por cima do rival", { side = "right" })
 		local hamCtrl = track("hambolo", hamCard:Checkbox("Hambolo", {
 			default = false,
 			callback = function(v)
-				hcfg.HamboloEnabled = v
-				if not v then hU = 0 end
+				hamboloCfg.HamboloEnabled = v
+				if not v then hamboloUntil = 0 end
 				sync()
 			end,
 		}))
 		hamCard:Keybind("Hambolo Key", { default = nil, mode = "Toggle", sync = hamCtrl })
 		track("hamboloH", hamCard:Slider("Height", {
-			min = 1, max = 5, step = 1, default = hcfg.AlturaHambolo, format = "%.0f",
-			callback = function(v) hcfg.AlturaHambolo = v end,
+			min = 1, max = 5, step = 1, default = hamboloCfg.AlturaHambolo, format = "%.0f",
+			callback = function(v) hamboloCfg.AlturaHambolo = v end,
 		}))
 		track("hamboloJump", hamCard:Checkbox("Auto Jump", {
 			default = false,
-			callback = function(v) hcfg.AutoJump = v sync() end,
+			callback = function(v) hamboloCfg.AutoJump = v sync() end,
 		}))
 		track("hamboloDom", hamCard:Checkbox("Auto Domain (falling ball)", {
 			default = false,
-			callback = function(v) hcfg.AutoDomain = v sync() end,
+			callback = function(v) hamboloCfg.AutoDomain = v sync() end,
 		}))
 
 		-- ======================== GK ========================
@@ -5878,29 +5739,29 @@ end
 		local catchCard = tabGK:Card("GK Catch", "Goleiro: ToolManagement.CatchTheBall() + firetouchinterest quando a bola vem pro gol", { side = "left" })
 		local catchCtrl = track("gkCatch", catchCard:Checkbox("Auto Catch", {
 			default = false,
-			callback = function(v) md.g.catch = v sync() end,
+			callback = function(v) cfg.g.catch = v sync() end,
 		}))
 		catchCard:Keybind("Auto Catch Key", { default = nil, mode = "Toggle", sync = catchCtrl })
 		track("gkRange", catchCard:Slider("Catch Range", {
-			min = 3, max = 45, step = 1, default = md.g.cr, format = "%.0f st",
-			callback = function(v) md.g.cr = v end,
+			min = 3, max = 45, step = 1, default = cfg.g.cr, format = "%.0f st",
+			callback = function(v) cfg.g.cr = v end,
 		}))
 
 		local diveCard = tabGK:Card("GK Dive", "Goleiro: calcula a bola e dispara o mergulho (firesignal nos botoes GK do Start.ImageLabel)", { side = "right" })
 		local diveCtrl = track("gkDive", diveCard:Checkbox("Auto Dive", {
 			default = false,
-			callback = function(v) md.g.dive = v sync() end,
+			callback = function(v) cfg.g.dive = v sync() end,
 		}))
 		diveCard:Keybind("Auto Dive Key", { default = nil, mode = "Toggle", sync = diveCtrl })
 		local legitCtrl = track("gkLegit", diveCard:Checkbox("Auto dive legitclick", {
 			default = false,
-			callback = function(v) md.g.legitdive = v sync() end,
+			callback = function(v) cfg.g.legitdive = v sync() end,
 		}))
 		diveCard:Keybind("Legit Dive Key", { default = nil, mode = "Toggle", sync = legitCtrl })
 
 		-- ======================== TELEGUIADO (chute guiado) ========================
-		-- Porte do chute teleguiado do EMF para o motor TCS: detecta o BodyVelocity do
-		-- chute (nome = lp.Name, >= 45 studs/s) em qualquer bola isb e dirige a bola
+		-- Chute teleguiado: detecta o BodyVelocity do
+		-- chute (nome = lp.Name, >= 45 studs/s) em qualquer bola isBall e dirige a bola
 		-- pela propria BodyVelocity do chute ate um ponto dentro de um dos gols do
 		-- mapa ativo (o jogo limpa qualquer mover extra posto na bola em ~1 frame).
 		local gd = {
@@ -6247,8 +6108,8 @@ end
 				-- trick: persegue o ponto da curva ~1 frame a frente (lookahead
 				-- proporcional ao deslocamento por frame em 60 Hz)
 				local look = math.clamp((g.speed / 60) * 1.15, 2.5, 14)
-				local aim = pointAt(g.pts, g.lens, math.min(g.lens[idx] + look, g.total))
-				local dir = aim - pos
+				local curveAim = pointAt(g.pts, g.lens, math.min(g.lens[idx] + look, g.total))
+				local dir = curveAim - pos
 				dir = if dir.Magnitude < 1e-3 then g.axis else dir.Unit
 				push(g, dir * g.speed)
 				return
@@ -6257,8 +6118,8 @@ end
 			local along = (pos - g.start):Dot(g.axis)
 			local s = math.clamp(along / g.D, 0, 1)
 			local lead = math.clamp((g.speed * 0.07) / g.D, 0.02, 0.12)
-			local aim = pathPoint(g, math.min(s + lead, 1))
-			local dir = aim - pos
+			local curveAim = pathPoint(g, math.min(s + lead, 1))
+			local dir = curveAim - pos
 			dir = if dir.Magnitude < 1e-3 then g.axis else dir.Unit
 			-- cruzeiro constante ate o alvo: sem freio na reta final, a bola entra na
 			-- velocidade cheia; o guia so para ao cruzar o plano do gol, tocar
@@ -6318,14 +6179,14 @@ end
 				-- hold, dentro do stepGuide
 				push(g, Vector3.new(0, 0, 0))
 			else
-				local aim
+				local curveAim
 				if trick then
-					aim = pointAt(pts, lens, math.min(total, math.max(2, cruise * 0.04)))
+					curveAim = pointAt(pts, lens, math.min(total, math.max(2, cruise * 0.04)))
 				else
 					local lead = math.clamp((cruise * 0.05) / D, 0.02, 0.15)
-					aim = pathPoint(g, lead)
+					curveAim = pathPoint(g, lead)
 				end
-				local dir = aim - p
+				local dir = curveAim - p
 				dir = if dir.Magnitude < 1e-3 then axis else dir.Unit
 				push(g, dir * cruise)
 			end
@@ -6379,8 +6240,8 @@ end
 		local gdSeen = setmetatable({}, { __mode = "k" })
 		local gdWatch
 		local function gdStep()
-			for b in bls do
-				if b.Parent and isb(b) then
+			for b in ballSet do
+				if b.Parent and isBall(b) then
 					local bv = b:FindFirstChild(lp.Name)
 					if bv and bv:IsA("BodyVelocity") and bv.Velocity.Magnitude >= Gd.KICK_SPEED and gdSeen[b] ~= bv then
 						gdSeen[b] = bv
@@ -6391,7 +6252,7 @@ end
 		end
 		local function gdSync()
 			if gd.on and not gdWatch then
-				gdWatch = rs.Heartbeat:Connect(function() xpcall(gdStep, oops) end)
+				gdWatch = rs.Heartbeat:Connect(function() xpcall(gdStep, reportError) end)
 			elseif not gd.on and gdWatch then
 				gdWatch:Disconnect()
 				gdWatch = nil
@@ -6402,40 +6263,40 @@ end
 		-- ======================== SILENT AIM ========================
 		local tabAim = win:Tab("Silent Aim", "eye")
 		local passCard = tabAim:Card("Silent Aim Pass", "Corrige a direcao do passe (BodyVelocity com nome do player, >= 40 studs/s) para o aliado mais aberto", { side = "left" })
-		local passCtrl = track("spass", passCard:Checkbox("Silent Aim Pass", {
+		local passCtrl = track("passAssist", passCard:Checkbox("Silent Aim Pass", {
 			default = false,
 			callback = function(v)
-				md.sp.on = v
-				if not v then spass.reset() end
+				cfg.sp.on = v
+				if not v then passAssist.clear() end
 				sync()
 			end,
 		}))
 		passCard:Keybind("Silent Aim Pass Key", { default = nil, mode = "Toggle", sync = passCtrl })
 		local aimCard = tabAim:Card("Silent Aim", "Curva a bola em voo para o alvo salvo; Set Target marca o ponto no centro da camera", { side = "left" })
-		local aimCtrl = track("aim", aimCard:Checkbox("Silent Aim", {
+		local aimCtrl = track("curveAim", aimCard:Checkbox("Silent Aim", {
 			default = false,
 			callback = function(v)
-				xsflg("aim", v)
-				if v then aim.save(true) end
+				setAimFlag("curveAim", v)
+				if v then curveAim.lockTarget(true) end
 			end,
 		}))
 		aimCard:Keybind("Silent Aim Key", { default = nil, mode = "Toggle", sync = aimCtrl })
 		track("aimMode", aimCard:Segment("Mode", {
-			items = { "Legit", "Blatant" }, default = (xcfg.aimmode == "Blatant") and 2 or 1,
-			callback = function(_, name) xscfg("aimmode", name) end,
+			items = { "Legit", "Blatant" }, default = (aimCfg.aimmode == "Blatant") and 2 or 1,
+			callback = function(_, name) setAimOpt("aimmode", name) end,
 		}))
 		track("aimPower", aimCard:Slider("Curve Strength", {
-			min = 1, max = 5, step = 0.1, default = xcfg.aimpower, format = "%.1f",
-			callback = function(v) xscfg("aimpower", v) end,
+			min = 1, max = 5, step = 0.1, default = aimCfg.aimpower, format = "%.1f",
+			callback = function(v) setAimOpt("aimpower", v) end,
 		}))
-		aimCard:Button("Set Target (camera center)", function() aim.save() end)
+		aimCard:Button("Set Target (camera center)", function() curveAim.lockTarget() end)
 		track("aimArrows", aimCard:Checkbox("Arrows (move target)", {
 			default = false,
-			callback = function(v) xsflg("arrows", v) end,
+			callback = function(v) setAimFlag("arrows", v) end,
 		}))
 		track("aimAngler", aimCard:Checkbox("Perfect angler bar", {
 			default = false,
-			callback = function(v) xsflg("perfectangler", v) end,
+			callback = function(v) setAimFlag("perfectangler", v) end,
 		}))
 
 		local guideCard = tabAim:Card("Teleguiado", "Chute guiado: quando voce chuta (BodyVelocity com o seu nome, >= 45 studs/s), a bola voa ate o canto do gol escolhido", { side = "right" })
@@ -6500,7 +6361,7 @@ end
 			callback = function(v) gd.Verbose = v end,
 		}))
 
-		-- ======================== SKIN + LISTA PRS (porte do EMF) ========================
+		-- ======================== SKIN + LISTA PRS ========================
 		-- Char Skin: copia a aparencia de outro jogador no SEU personagem (visual local)
 		local Skin = { target = nil, targetName = nil, keep = false, busy = false, pendingName = "" }
 		function Skin.resolve(text)
@@ -6808,7 +6669,7 @@ end
 				tcsNotify("Skin: " .. msg)
 			end)
 		end
-		cons[#cons + 1] = lp.CharacterAdded:Connect(function()
+		conns[#conns + 1] = lp.CharacterAdded:Connect(function()
 			if Skin.keep and Skin.target then
 				task.wait(1.5)
 				Skin.run(Skin.target, Skin.targetName)
@@ -6869,7 +6730,7 @@ end
 				end
 			end)
 		end
-		-- Jogadores do prstracker.gg (season 17) por classe e posicao (dados gerados)
+		-- Jogadores da season 17 por classe e posicao (dados gerados)
 		local PRS_PLAYERS = {
     ["X"] = {
         ["MID"] = {
@@ -7407,7 +7268,7 @@ end
 }
 		-- Lista PRS: filtro por classe/posicao + seletor (12 por pagina) que carrega o
 		-- preview do Char Skin. Escolher um jogador preenche o campo do nome e dispara
-		-- Skin.previewName (o username do PRS e o mesmo da conta Roblox).
+		-- Skin.previewName (o username da lista e o mesmo da conta Roblox).
 		local PRS_VIEW = {
 			cls = "*", pos = "*", query = "", page = 1, pageSize = 12,
 			all = {}, labels = {}, suppress = false, dd = nil, pageText = nil,
@@ -7499,7 +7360,7 @@ end
 			callback = function(v) Skin.keep = v end,
 		}))
 
-		local prsCard = tabSkin:Card("Lista PRS", "Jogadores do prstracker.gg (season 17) por classe e posicao; escolher um preenche o nome e carrega o preview", { side = "right" })
+		local prsCard = tabSkin:Card("Lista PRS", "Jogadores da season 17 por classe e posicao; escolher um preenche o nome e carrega o preview", { side = "right" })
 		track("prsClass", prsCard:Dropdown("Lista PRS - classe", {
 			items = { "Todas", "X", "S+", "S", "S-", "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D", "Sem classe" },
 			default = "Todas",
@@ -7561,22 +7422,22 @@ end
 		local platCard = tabMisc:Card("Platform", "Forca lp.Platform via ReplicatedStorage.Client:FireServer(\"Platform\", 1|2|3) e mantem o atributo", { side = "left" })
 		track("platform", platCard:Checkbox("Platform Spoofer", {
 			default = false,
-			callback = function(v) md.p.on = v sync() end,
+			callback = function(v) cfg.p.on = v sync() end,
 		}))
 		track("platformPick", platCard:Dropdown("Platform", {
-			items = { "pc", "mobile", "console" }, default = md.p.v,
-			callback = function(_, name) md.p.v = name sync() end,
+			items = { "pc", "mobile", "console" }, default = cfg.p.v,
+			callback = function(_, name) cfg.p.v = name sync() end,
 		}))
 
 		local avaCard = tabMisc:Card("Avatar", "Veste no seu personagem os acessorios/corpo de outro jogador", { side = "left" })
-		track("avatar", avaCard:Checkbox("Avatar Stealer", {
+		track("avatar", avaCard:Checkbox("Copiar Avatar", {
 			default = false,
-			callback = function(v) md.a.on = v sync() end,
+			callback = function(v) cfg.a.on = v sync() end,
 		}))
 		track("avatarName", avaCard:Input("Username", {
 			default = "", placeholder = "username roblox",
 			callback = function(v)
-				md.a.n = string.match(tostring(v or ""), "^%s*(.-)%s*$") or ""
+				cfg.a.n = string.match(tostring(v or ""), "^%s*(.-)%s*$") or ""
 				sync()
 			end,
 		}))
@@ -7586,16 +7447,16 @@ end
 		panicCard:Button("Fechar e descarregar", function() stopTCS() end)
 
 		allOff = function()
-			for _, k in ipairs({ "r", "b", "g", "l", "p", "s", "f", "a", "v", "t", "d", "sp", "sk" }) do
-				local m = md[k]
+			for _, k in ipairs({ "r", "b", "g", "l", "p", "s", "f", "a", "v", "t", "d", "sp" }) do
+				local m = cfg[k]
 				if m then m.on = false end
 			end
-			md.r.inf = false
-			md.g.dive, md.g.catch, md.g.legitdive = false, false, false
-			hcfg.HamboloEnabled, hcfg.AutoJump, hcfg.AutoDomain = false, false, false
-			hU = 0
-			xcfg.aim, xcfg.arrows, xcfg.perfectangler = false, false, false
-			xync()
+			cfg.r.inf = false
+			cfg.g.dive, cfg.g.catch, cfg.g.legitdive = false, false, false
+			hamboloCfg.HamboloEnabled, hamboloCfg.AutoJump, hamboloCfg.AutoDomain = false, false, false
+			hamboloUntil = 0
+			aimCfg.curveAim, aimCfg.arrows, aimCfg.perfectangler = false, false, false
+			aimRefresh()
 			esp.on, trl.on = false, false
 			visSync()
 			gd.on = false
@@ -7611,14 +7472,14 @@ end
 			allOff()
 			stopAllGuides("stop")
 			Skin.keep, Skin.target, Skin.targetName = false, nil, nil
-			shd.stop()
-			spass.reset()
-			gk.stop()
+			shieldMod.disable()
+			passAssist.clear()
+			keeperMod.stop()
 			if jC then pcall(function() jC:Disconnect() end) jC = nil end
-			for _, c in cons do pcall(function() c:Disconnect() end) end
-			for _, c in arm do pcall(function() c:Disconnect() end) end
-			table.clear(cons)
-			table.clear(arm)
+			for _, c in conns do pcall(function() c:Disconnect() end) end
+			for _, c in armConns do pcall(function() c:Disconnect() end) end
+			table.clear(conns)
+			table.clear(armConns)
 			for b, h in pairs(esp.items) do pcall(function() h:Destroy() end) esp.items[b] = nil end
 			if esp.folder then pcall(function() esp.folder:Destroy() end) esp.folder = nil end
 			for b in pairs(trl.items) do trailRemove(b) end
@@ -7634,46 +7495,40 @@ end
 
 		-- empurra o estado atual dos controles para o motor (usado ao carregar config)
 		local function pushAll()
-			md.r.inf = refs.reachInf:Get()
-			if md.r.inf and refs.reach:Get() then refs.reach:Set(false, true) end
-			md.r.on = refs.reach:Get() and not md.r.inf
-			md.r.sz = refs.reachSz:Get()
-			md.r.vis = refs.reachVis:Get()
-			do local c, a = refs.reachCol:Get() md.r.c, md.r.a = c, 1 - a end
-			md.b.on = refs.ballReach:Get() and not md.r.on and not md.r.inf
-			if refs.ballReach:Get() and not md.b.on then refs.ballReach:Set(false, true) end
-			md.b.sz = refs.ballReachSz:Get()
-			md.b.vis = refs.ballReachVis:Get()
-			do local c, a = refs.ballReachCol:Get() md.b.c, md.b.a = c, 1 - a end
-			md.s.on, md.s.r = refs.shield:Get(), refs.shieldRange:Get()
-			md.v.on, md.v.c = refs.predict:Get(), refs.predictCol:Get()
+			cfg.r.inf = refs.reachInf:Get()
+			if cfg.r.inf and refs.reach:Get() then refs.reach:Set(false, true) end
+			cfg.r.on = refs.reach:Get() and not cfg.r.inf
+			cfg.r.sz = refs.reachSz:Get()
+			cfg.r.vis = refs.reachVis:Get()
+			do local c, a = refs.reachCol:Get() cfg.r.c, cfg.r.a = c, 1 - a end
+			cfg.b.on = refs.ballReach:Get() and not cfg.r.on and not cfg.r.inf
+			if refs.ballReach:Get() and not cfg.b.on then refs.ballReach:Set(false, true) end
+			cfg.b.sz = refs.ballReachSz:Get()
+			cfg.b.vis = refs.ballReachVis:Get()
+			do local c, a = refs.ballReachCol:Get() cfg.b.c, cfg.b.a = c, 1 - a end
+			cfg.s.on, cfg.s.r = refs.shield:Get(), refs.shieldRange:Get()
+			cfg.v.on, cfg.v.c = refs.predict:Get(), refs.predictCol:Get()
 			esp.on = refs.esp:Get()
 			do local c, a = refs.espFill:Get() esp.fill, esp.fa = c, a end
 			do local c, a = refs.espOutline:Get() esp.outline, esp.oa = c, a end
 			trl.on, trl.color, trl.life = refs.trail:Get(), refs.trailCol:Get(), refs.trailLife:Get()
 			visSync()
-			md.t.on, md.t.ms, md.t.reach, md.t.rs = refs.tackle:Get(), refs.tackleMs:Get(), refs.tackleReach:Get(), refs.tackleRs:Get()
-			md.d.on, md.d.dist, md.d.cd, md.d.reach, md.d.rs = refs.domain:Get(), refs.domainDist:Get(), refs.domainCd:Get(), refs.domainReach:Get(), refs.domainRs:Get()
-			do local _, mv = refs.domainMove:Get() if mv then md.d.mv = mv end end
-			md.l.on = refs.leg:Get()
-			md.sk.on, md.sk.delay = refs.skill:Get(), refs.skillDelay:Get()
-			do local _, mode = refs.skillMode:Get() if mode then md.sk.mode = mode end end
-			for i = 1, 10 do
-				local v = refs["skillKey" .. i]:Get()
-				md.sk["k" .. i] = v ~= "" and v or "none"
-			end
-			md.f.on, md.f.legit, md.f.joy = refs.follow:Get(), refs.followCtl:Get(), refs.followJoy:Get()
-			hcfg.HamboloEnabled, hcfg.AlturaHambolo, hcfg.AutoJump, hcfg.AutoDomain = refs.hambolo:Get(), refs.hamboloH:Get(), refs.hamboloJump:Get(), refs.hamboloDom:Get()
-			if not hcfg.HamboloEnabled then hU = 0 end
-			md.g.catch, md.g.cr, md.g.dive, md.g.legitdive = refs.gkCatch:Get(), refs.gkRange:Get(), refs.gkDive:Get(), refs.gkLegit:Get()
-			xcfg.aim = refs.aim:Get()
-			md.sp.on = refs.spass:Get()
-			do local _, am = refs.aimMode:Get() if am then xcfg.aimmode = am end end
-			xcfg.aimpower = refs.aimPower:Get()
-			xcfg.arrows, xcfg.perfectangler = refs.aimArrows:Get(), refs.aimAngler:Get()
-			md.p.on = refs.platform:Get()
-			do local _, pv = refs.platformPick:Get() if pv then md.p.v = pv end end
-			md.a.on, md.a.n = refs.avatar:Get(), refs.avatarName:Get()
+			cfg.t.on, cfg.t.ms, cfg.t.reach, cfg.t.rs = refs.tackle:Get(), refs.tackleMs:Get(), refs.tackleReach:Get(), refs.tackleRs:Get()
+			cfg.d.on, cfg.d.dist, cfg.d.cd, cfg.d.reach, cfg.d.rs = refs.domain:Get(), refs.domainDist:Get(), refs.domainCd:Get(), refs.domainReach:Get(), refs.domainRs:Get()
+			do local _, mv = refs.domainMove:Get() if mv then cfg.d.mv = mv end end
+			cfg.l.on = refs.legSwap:Get()
+			cfg.f.on, cfg.f.legit, cfg.f.joy = refs.follow:Get(), refs.followCtl:Get(), refs.followJoy:Get()
+			hamboloCfg.HamboloEnabled, hamboloCfg.AlturaHambolo, hamboloCfg.AutoJump, hamboloCfg.AutoDomain = refs.hambolo:Get(), refs.hamboloH:Get(), refs.hamboloJump:Get(), refs.hamboloDom:Get()
+			if not hamboloCfg.HamboloEnabled then hamboloUntil = 0 end
+			cfg.g.catch, cfg.g.cr, cfg.g.dive, cfg.g.legitdive = refs.gkCatch:Get(), refs.gkRange:Get(), refs.gkDive:Get(), refs.gkLegit:Get()
+			aimCfg.curveAim = refs.curveAim:Get()
+			cfg.sp.on = refs.passAssist:Get()
+			do local _, am = refs.aimMode:Get() if am then aimCfg.aimmode = am end end
+			aimCfg.aimpower = refs.aimPower:Get()
+			aimCfg.arrows, aimCfg.perfectangler = refs.aimArrows:Get(), refs.aimAngler:Get()
+			cfg.p.on = refs.platform:Get()
+			do local _, pv = refs.platformPick:Get() if pv then cfg.p.v = pv end end
+			cfg.a.on, cfg.a.n = refs.avatar:Get(), refs.avatarName:Get()
 			gd.on = refs.guide:Get() and true or false
 			do local _, v = refs.guideTraj:Get() if v then gd.Traj = v end end
 			do local _, v = refs.guideGoal:Get() if v then gd.Goal = v end end
@@ -7690,8 +7545,8 @@ end
 			PRS_VIEW.query = refs.prsSearch:Get()
 			PRS_VIEW.build()
 			sync()
-			xync()
-			if xcfg.aim then aim.save(true) end
+			aimRefresh()
+			if aimCfg.curveAim then curveAim.lockTarget(true) end
 		end
 
 		local applyCfg = win.ApplyConfig
@@ -7705,15 +7560,15 @@ end
 		tcsMod = {
 			active = true,
 			window = win,
-			config = md,
-			aim = xcfg,
-			hambolo = hcfg,
+			config = cfg,
+			curveAim = aimCfg,
+			hambolo = hamboloCfg,
 			guide = gd,
 			guideStopAll = stopAllGuides,
 			skin = Skin,
 			prs = PRS_VIEW,
 			sync = sync,
-			aimSync = xync,
+			aimSync = aimRefresh,
 			stop = stopTCS,
 		}
 		pcall(function()

@@ -1,11 +1,12 @@
-# Wyse — CBM + EMF Futsal
+# Wyse — CBM, EMF Futsal e TCS
 
-Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado até o gol escolhido, tipo míssil) embutida.
+Tres builds separadas do menu **Wyse**, uma por jogo, cada uma saindo direto de `build/script mps.txt` (Wyse base) sem carregar codigo da outra:
 
-- `dist/wyse_emf.lua` — build principal (Wyse + CBM + aba EMF Futsal + lista PRS no Char Skin, 421.562 bytes)
-- `dist/wyse_cbm.lua` — build do CBM (Wyse + HUB CBM + Char Skin/lista PRS, sem a aba EMF, 363.150 bytes)
+- `dist/wyse_emf.lua` — build do **[EMF] Futsal** (`GameId 10774027564` / `PlaceId 121477099199072`): Wyse + aba **EMF Futsal** (chute teleguiado até o gol, tipo míssil). Sem o HUB CBM (403.121 bytes)
+- `dist/wyse_cbm.lua` — build do **[CBM] HUB** (`GameId 5449948450`): Wyse + HUB CBM + Char Skin/lista PRS. Sem a aba EMF (363.150 bytes)
+- `dist/wyse_tcs.lua` — build do **TCS** (`GameId 4743794878` / `PlaceId 17028263624`): Wyse + aba **TCS** (Reach, Ball Reach, Shield, Silent Aim Pass, Silent Aim, GK, Auto Tackle, Auto Domain, Auto Leg, Auto Skill, Auto Follow, Hambolo, Ball Predict, Platform Spoofer, Avatar Stealer do vea hub tcs). Sem CBM e sem EMF (448.625 bytes)
 - `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 24.001 bytes)
-- `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → `wyse_emf.lua` local do Workspace; 8.731 bytes)
+- `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → build local do Workspace; escolhe o `dist/` pelo `GameId`/`PlaceId`; 9.229 bytes)
 
 ## Estrutura
 
@@ -13,14 +14,20 @@ Build do menu **Wyse** com o HUB do CBM e a aba **EMF Futsal** (chute teleguiado
 loader.luau                 loader remoto (gerado por build/make_loader.py)
 VERSION                     versão do build
 dist/
-  wyse_emf.lua              build final servido pelo loader (Wyse + CBM + EMF)
-  wyse_cbm.lua              build do CBM (Wyse + HUB CBM, sem aba EMF; mesmo Char Skin/PRS)
+  wyse_emf.lua              build do EMF Futsal (Wyse + aba EMF, sem CBM)
+  wyse_cbm.lua              build do CBM (Wyse + HUB CBM, sem aba EMF)
+  wyse_tcs.lua              build do TCS (Wyse + aba TCS, sem CBM/EMF)
   emf_pitch_assist.lua      standalone
 build/
   script mps.txt            fonte base do Wyse
   patch_wyse_cbm.py         script mps.txt -> wyse_cbm.lua (HUB CBM, gate IS_CBM)
-  wyse_cbm.lua              build intermediário (CBM)
-  patch_wyse_emf.py         wyse_cbm.lua -> wyse_emf.lua (aba EMF Futsal, gate IS_EMF)
+  patch_wyse_emf_only.py    script mps.txt -> wyse_emf.lua (EMF_MODULE de patch_wyse_emf.py; sem CBM)
+  patch_wyse_tcs.py         script mps.txt -> wyse_tcs.lua (motor tcs_engine.txt + UI Sirocco; gate IS_TCS)
+  tcs_engine.txt            motor do vea hub tcs (linhas 3..2306, sem WindUI/icone)
+  patch_wyse_emf.py         modulo EMF_MODULE (importado por patch_wyse_emf_only.py)
+  wyse_cbm.lua              build do CBM (copia de build)
+  wyse_emf.lua              build do EMF (copia de build)
+  wyse_tcs.lua              build do TCS (copia de build)
   loader.template.luau      template do loader (marcadores __OWNER_REPO__ / __BRANCH__)
   make_loader.py            injeta owner/repo + branch no template e escreve loader.luau
   gen_prs_list.py           prstracker.gg -> prs_players_s17.json + prs_players_s17.lua (lista PRS)
@@ -30,27 +37,34 @@ build/
 
 ## Usar no executor
 
-Loader (sempre pega o `dist/wyse_emf.lua` mais novo do branch, e mostra um toast rápido no tema do Wyse):
+Loader (escolhe a build pelo `GameId`/`PlaceId` do jogo, pega a mais nova do branch e mostra um toast rápido no tema do Wyse):
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/beazinhafr/wyse-emf/main/loader.luau"))()
 ```
 
-Ou o build direto:
+| jogo | GameId / PlaceId | build servida pelo loader |
+|---|---|---|
+| [EMF] Futsal | `10774027564` / `121477099199072` | `dist/wyse_emf.lua` |
+| [CBM] HUB | `5449948450` (e qualquer jogo desconhecido) | `dist/wyse_cbm.lua` |
+| TCS | `4743794878` / `17028263624` | `dist/wyse_tcs.lua` |
+
+Builds diretos:
 
 ```lua
+-- EMF Futsal (sem CBM)
 loadstring(game:HttpGet("https://raw.githubusercontent.com/beazinhafr/wyse-emf/main/dist/wyse_emf.lua"))()
-```
-
-Build do CBM (mesmo Wyse + HUB CBM + Char Skin/lista PRS, sem a aba EMF — funciona em qualquer jogo, e no universo do CBM `GameId 5449948450` é o mesmo código do build principal):
-
-```lua
+-- CBM (sem EMF)
 loadstring(game:HttpGet("https://raw.githubusercontent.com/beazinhafr/wyse-emf/main/dist/wyse_cbm.lua"))()
+-- TCS (sem CBM e sem EMF; so abre a aba TCS dentro do TCS)
+loadstring(game:HttpGet("https://raw.githubusercontent.com/beazinhafr/wyse-emf/main/dist/wyse_tcs.lua"))()
 ```
+
+Cada build sai direto de `build/script mps.txt` pelo seu `patch_*.py`; uma nao traz a aba nem o modulo da outra.
 
 Evite o link direto do jsDelivr (`cdn.jsdelivr.net/gh/beazinhafr/wyse-emf@main/...`): ele guarda cache de `@main` por até 12 h e serviria build velho depois de um push; o loader já usa o raw primeiro justamente por isso.
 
-O loader tenta `dist/wyse_emf.lua` primeiro no `raw.githubusercontent` (sempre o commit atual), depois no jsDelivr (CDN, pode cachear `@main` por até ~12 h), compila, e só então executa. Se a rede falhar nos dois, cai no `wyse_emf.lua` local do Workspace do executor.
+O loader tenta `dist/<build do jogo>` primeiro no `raw.githubusercontent` (sempre o commit atual), depois no jsDelivr (CDN, pode cachear `@main` por até ~12 h), compila, e só então executa. Se a rede falhar nos dois, cai no arquivo local do Workspace do executor (`wyse_tcs.lua` / `wyse_emf.lua` / `wyse_cbm.lua`).
 
 Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no visual do header do Wyse: painel `#16181C` com canto 9 e contorno branco 11%, bolinha/wordmark **Wyse** em `#F6C06A` (GothamBold 19), linha de status (fonte 12) que muda de cor (`muted` baixando, `accent` "menu carregado", `danger` erro) e uma barra fina de progresso na base. Ele some sozinho 2,4 s depois do "menu carregado" (6 s em erro). O toast é opcional e isolado em `pcall`: se o executor não aceitar `CanvasGroup`/`gethui`, o load segue igual e só o console loga `[Wyse] carregado (...)`.
 
@@ -67,9 +81,10 @@ Durante o carregamento aparece um toast pequeno no centro-inferior da tela, no v
 - **Anti-Tackle (G)** (`EMF Anti-Tackle (G)` → `Anti-push`, `Anti-slow`, `Anti-ankle`, todos default off): corta no cliente os três efeitos do Tackle que chegam por `EMF_Gameplay.OnClientEvent` (`Pushed`/`Slow`/`Ankle`) e trava o `AnkleModule` (`Should=false`, `Humillate=noop`). Ver seção "Anti-Tackle no EMF (v1.2.8)".
 - **GK Auto (save/dive)** (`EMF GK Auto (Save / Dive)`) e **Ímã** (`EMF Ima (puxa a bola)`): auto-save/auto-dive do goleiro pelos mesmos métodos do `ToolManagment` que a tool `Save` usa, e um ímã que puxa a bola local para o HRP. Ver seção "GK Auto e Ímã no EMF (v1.2.9)".
 - **Load limpo (v1.2.11)**: ao executar o script **nenhum toggle vem ligado** (todos os `Default` e os dados internos correspondentes nascem `false`, no CBM e no EMF) e o Autoguard não tem mais keybind (`LeftAlt` removido). Ver seção "Load limpo (v1.2.11)".
+- No **TCS** (`GameId 4743794878` / `PlaceId 17028263624`) o Wyse abre com a aba **TCS** entre `Visuals` e `Settings`, com as mesmas abas/grupos do Wyse/Sirocco e os toggles do vea hub tcs (Reach, Ball Reach, Shield, Silent Aim Pass, Silent Aim, GK, Auto Tackle, Auto Domain, Auto Leg, Auto Skill, Auto Follow, Hambolo, Ball Predict, Platform Spoofer, Avatar Stealer). Ver seção "TCS".
 - No **[CBM] HUB** (`GameId 5449948450`) tudo do CBM funciona como antes, exceto Reach/Reach Ball, que viraram só locais (ver seção "Reach no CBM"); a aba EMF não é criada.
-- Em qualquer outro jogo o Wyse abre sem a aba EMF e sem hook.
-- `_G.Wyse.unload()` desliga e restaura o `ToolManagment.React` original.
+- Em qualquer outro jogo o Wyse base abre sem as abas EMF/TCS e sem os hooks delas.
+- `_G.Wyse.unload()` desliga os módulos do jogo ativo (EMF/TCS/CBM) e restaura o `ToolManagment.React` original.
 
 ## Anti-Tackle no EMF (v1.2.8)
 
@@ -164,15 +179,47 @@ No grupo **Char Skin** (aba `Visuals`) o campo `Nome do jogador` continua aceita
 - Preview: o rig de `CreateHumanoidModelFromDescription` já vem com `AccessoryWeld` (Handle → parte do corpo), mas o ViewportFrame não simula física, então o Handle ficava parado na posição crua do template (o cabelo e a roupa apareciam longe do corpo, atrás do personagem). `Skin.snapAccessoryWelds` agora aplica o weld nos dois sentidos (`Handle → parte` e `parte → Handle`, `CFrame = Parte * C * C:Inverse()`) antes do `vp:SetModel`, e `Skin.weldAccessory` só aceita weld cujo outro lado pertence ao personagem (weld quebrado é destruído e refeito pelo attachment `HairAttachment`/`HatAttachment`/etc. ou pelo topo da cabeça). Resultado: cabelo, chapéu, máscara e roupa encaixam na cabeça/corpo no preview.
 - Para regenerar a lista (quando a season mudar): `python gen_prs_list.py` em `build/` baixa o site de novo e reescreve `prs_players_s17.json` + `prs_players_s17.lua` (`--cached` só regera o Lua a partir do snapshot). Depois troque o bloco entre `-- >>> PRS_PLAYERS_DATA` e `-- <<< PRS_PLAYERS_DATA` no `script mps.txt` e rode os dois patchers.
 
+## TCS
+
+`dist/wyse_tcs.lua` é o script separado do jogo novo (`GameId 4743794878` / `PlaceId 17028263624`, mapa `WorkspaceStadiumMap1`, bola `Workspace.TPS`). Sai direto de `build/script mps.txt` por `build/patch_wyse_tcs.py`: **não traz o módulo EMF, não traz o HUB CBM** (0 referências a `IS_CBM`/`IS_EMF`/`EMFModule` no arquivo) e nada dele é criado nos outros builds.
+
+- Gate: `local IS_TCS = game.GameId == 4743794878 or game.PlaceId == 17028263624` (topo do arquivo). Fora do TCS o script roda como o Wyse base.
+- UI: aba **TCS** no mesmo menu Wyse/Sirocco (entre `Visuals` e `Settings`), com 14 grupos `AddLeftGroupbox`/`AddRightGroupbox` e os mesmos widgets das abas CBM/EMF (`AddToggle`, `AddSlider`, `AddDropdown`, `AddInput`, `AddButton`, `AddDivider`). Os keybinds ficam em `AddKeyPicker` com `SyncToggleState = true` no toggle principal de cada grupo. Nada nasce ligado.
+- Motor: `build/tcs_engine.txt` = linhas 3..2306 de `vea hub tcs.txt` (sem a UI WindUI, sem o painel de keybinds, sem o download do ícone), embutido como `TCSModule` e ligado aos toggles/sliders de `md`/`xcfg`/`hcfg` via `sync()`, `xscfg()`, `xsflg()`, `xync()`, `spass.reset()`, `aim.save()`, `ang.set(...)`, `aui.set(...)`.
+- O `wolfztcscfg.json` do vea hub não é lido no load (Silent Aim nasce desligado); o arquivo do engine continua o mesmo.
+
+| grupo (aba TCS) | opções | o que faz |
+|---|---|---|
+| TCS Reach | Reach (+ keybind), Infinite Reach, Reach Size (0,5–100), Visualizer (+ cor/transparência) | hook em `__index` (Position) + `__namecall` (`GetPartBoundsInBox`) e `firetouchinterest` nos membros a cada 0,03 s; claim por `ChangeOwner` quando a bola está livre |
+| TCS Reach Ball | Ball Reach (+ keybind), Ball Reach Size (0,5–100), Visualizer (+ cor/transparência) | mesmo hook com o alcance/visualizador na bola (distância máxima membro–bola) |
+| TCS Shield | Shield (+ keybind), Shield Range (2–12, padrão 7) | mantém posse: 7× `ChangeOwner` + `ChangeValue` por `TPS` dentro do raio, a cada 0,02 s |
+| TCS Silent Aim Pass | Silent Aim Pass (+ keybind) | corrige a direção do passe (mover `BodyVelocity` com nome do player, ≥ 40 studs/s) para o aliado mais aberto |
+| TCS Silent Aim | Aim Mode (Legit/Blatant), Silent Aim (+ keybind), Curve Strength (1–5), Set Target, Arrows, Perfect angler bar | curva a bola em voo (vel. horizontal ≥ 8 studs/s) para o alvo salvo; Arrows mostra painel de ajuste nas setas; Perfect angler trava `AngleBarValue` em 27 (R) / 13 (normal) enquanto segura R ou T |
+| TCS GK | Auto Catch (+ keybind), Catch Range (3–45), Auto Dive (+ keybind), Auto dive legitclick (+ keybind) | goleiro: `ToolManagement.CatchTheBall()` + `firetouchinterest`; mergulho por `firesignal` nos botões GK de `PlayerGui.Start.ImageLabel` ou clique em `GKFrame` |
+| TCS Auto Tackle | Auto Tackle (+ keybind), Tackle Ms (1–1000), Custom Reach, Reach Size (1–45) | `ChangeOwner(b, "Tackle")` quando a bola passa perto de um rival, com intervalo mínimo e alcance opcional |
+| TCS Auto Domain | Auto Domain (+ keybind), Move (chest / stop ball / precision dribble), Distance (1–30), Cooldown (0–0,5), Custom Reach, Reach Size (1–45) | domina a bola que chega via `firesignal` nos botões (`Chest`, `Stop Ball`, `Precision Dribble`) ou `KeyF`/`KeyQ` |
+| TCS Auto Leg | Auto Leg (+ keybind) | troca o pé (`ToolManagement.Set` R/L + `check`) conforme o lado de onde a bola chega e atualiza o botão `Foot` |
+| TCS Auto Skill | Auto Skill (+ keybind), Mode (lateral / drag back / lambreta / fake shot / custom), Delay (100–800 ms), Skill 1..10 (inputs custom) | com a bola e um rival perto, executa a skill pelos botões de `PlayerGui` (`firesignal`; os `KeyX` são achados por `filtergc`) |
+| TCS Auto Follow | Follow ball (+ keybind), Joystick (thumbstick legit) | `Humanoid:Move()`/`PlayerModule` atrás da bola com previsão; para quando você move o controle |
+| TCS Hambolo | Hambolo (+ keybind), Hambolo Height (1–5), Auto Jump, Auto Domain | no pulo levanta a bola (`AssemblyLinearVelocity.Y`) por ~0,22 s para passar por cima do rival; Auto Jump pula sozinho; Auto Domain domina na queda |
+| TCS Ball Predict | Ball Predict (trajetória) + cor | trajetória prevista em triângulos + círculo de pouso (só visual) |
+| TCS Misc | Platform Spoofer + Platform (pc/mobile/console), Avatar Stealer + Username, Desligar tudo (TCS) | força `lp.Platform` via `ReplicatedStorage.Client:FireServer("Platform", 1/2/3)` e mantém o atributo; veste acessórios/corpo de outro jogador; botão desliga todos os toggles TCS |
+
+Teardown: `TCSModule.stop()` (chamado por `_G.Wyse.unload()` e pelo unload do topo do script) zera todos os `md.*.on`/`hcfg.*`, chama `sync()`, `shd.stop()`, `gk.stop()`, desconecta `xstep`/`jC`/`cons`/`arm`, `ang.set(false)`, `aim.clear()`, `aui.set(false)` e desliga os toggles da aba. `_G.Wyse` expõe `isTCS`, `tcs` (`active`, `config` = `md`, `aim` = `xcfg`, `hambolo` = `hcfg`, `sync`, `aimSync`, `stop`).
+
+Não use o Reach do Wyse base e o Reach do TCS ao mesmo tempo (os dois hookam `__index`/`__namecall` do mesmo jeito).
+
 ## Rebuild
 
 Dentro de `build/` (os patchers leem e escrevem na própria pasta):
 
 ```
 python patch_wyse_cbm.py
-python patch_wyse_emf.py
+python patch_wyse_emf_only.py
+python patch_wyse_tcs.py
 copy /Y wyse_cbm.lua ..\dist\wyse_cbm.lua
 copy /Y wyse_emf.lua ..\dist\wyse_emf.lua
+copy /Y wyse_tcs.lua ..\dist\wyse_tcs.lua
 ```
 
 O build é determinístico (cada âncora dos patchers exige exatamente 1 ocorrência e aborta sem escrever se não casar — nada de patch silencioso).
@@ -221,10 +268,13 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 
 | arquivo | bytes | sha256 (16 primeiros) |
 |---|---|---|
-| `dist/wyse_emf.lua` | 421562 | `c706086cf7364333` |
+| `dist/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
 | `dist/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
+| `dist/wyse_tcs.lua` | 448625 | `1b26dd94deed0b75` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
 | `build/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
-| `build/wyse_emf.lua` | 421562 | `c706086cf7364333` |
+| `build/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
+| `build/wyse_tcs.lua` | 448625 | `1b26dd94deed0b75` |
 | `build/script mps.txt` | 344700 | `9ab75e2c0cccbd6d` |
-| `loader.luau` | 8731 | gerado por `build/make_loader.py` |
+| `build/tcs_engine.txt` | 79484 | `a63f147cf5698e5b` |
+| `loader.luau` | 9229 | gerado por `build/make_loader.py` |

@@ -1,11 +1,6 @@
 -- Wyse + UI Sirocco (Luau)
--- CBM: os ajustes deste build (watchers do IntegrityController, Reach Ball, predicao,
--- Auto Leg, popup R/L) so valem dentro do [CBM] HUB. GameId 5449948450 e o universo do
--- HUB (root 15765281593, subplace "Lance Principal" 107964643251232 e os demais).
--- Em qualquer outro jogo IS_CBM e false e o script roda exatamente como o original.
-local IS_CBM = game.GameId == 5449948450
 -- EMF: [EMF] Futsal (GameId 10774027564 / PlaceId 121477099199072) tem aba
--- propria no Wyse, sem tocar no gate do CBM acima.
+-- propria no Wyse; build standalone, sem os patches do CBM.
 local IS_EMF = game.GameId == 10774027564 or game.PlaceId == 121477099199072
 local __siroccoCache
 local function __loadSirocco()
@@ -2903,7 +2898,7 @@ end
 -- Options[idx] / Toggles[idx] mantem .Value, :SetValue(), :OnChanged() como no Obsidian.
 --------------------------------------------------------------------------------
 local GROUP_DESC = {
-    Bigfoot = IS_CBM and "Reach settings (CBM: visual only, hits are server-checked)" or "Reach settings", ["Reach Ball"] = IS_CBM and "Ball hitbox inside body Reach (CBM: visual)" or "Hitbox on the ball", Visualizer = "Reach hitbox preview", ["Ball ESP"] = "Highlight the ball", ["Ball Trail"] = "Trail behind the ball", ["Ball Predict"] = "Predicted ball trajectory", ["Curve Detector"] = "Ball spin and curve direction",
+    Bigfoot = "Reach settings", ["Reach Ball"] = "Hitbox on the ball", Visualizer = "Reach hitbox preview", ["Ball ESP"] = "Highlight the ball", ["Ball Trail"] = "Trail behind the ball", ["Ball Predict"] = "Predicted ball trajectory", ["Curve Detector"] = "Ball spin and curve direction",
     Humanoid = "Walk speed", Movement = "Jump and fly", Autoguard = "Follow and predict", Boosters = "Performance",
     ["Auto Leg"] = "Switch foot by ball side", Environment = "World and players", ["Char Skin"] = "Copy a player look", Skybox = "Custom sky and preview",
     Character = "Quick actions", Utility = "Misc tools", Menu = "Interface options",
@@ -2920,7 +2915,7 @@ end
 function Sirocco.Obsidian()
     local Library = {
         Options = {}, Toggles = {}, Theme = {}, KeybindFrame = { Visible = false },
-        ForceCheckbox = false, ShowToggleFrameInKeybinds = true, ShowCustomCursor = false, NotifySide = "Right",
+        ForceCheckbox = false, ShowToggleFrameInKeybinds = true, ShowCustomCursor = true, NotifySide = "Right",
     }
     -- ScreenGui vazio de proposito: o script recolore "tudo que parece accent" nesse gui e isso brigaria com a Sirocco
     Library.ScreenGui = Instance.new("ScreenGui")
@@ -3210,15 +3205,7 @@ RunService = game:GetService("RunService")
 UserInputService = game:GetService("UserInputService")
 HttpService = game:GetService("HttpService")
 TeleportService = game:GetService("TeleportService")
--- CBM: WatchedServices.VirtualUser = "Crash" no IntegrityController do HUB. GetService("VirtualUser")
--- cria o servico; o poll de 2 s do IntegrityController acha, manda "Late" e chama Crash()
--- (Clear + loop infinito). Stub inerte so no CBM; nos outros jogos e o VirtualUser real.
-VirtualUser = if IS_CBM then {
-        CaptureController = function() end,
-        ClickButton1 = function() end,
-        ClickButton2 = function() end,
-} else game:GetService("VirtualUser")
-
+VirtualUser = game:GetService("VirtualUser")
 GuiParent = getGuiParent()
 BallNames = { "fakeBaIlExpIoiter", "fakeBall", "MPS", "TPS", "CSF", "ballPart", "Ball56301", "Ball90348", "VEF", "ROFI", "SAML", "VFA", "VRF" }
 Options = Library.Options
@@ -3302,7 +3289,7 @@ pcall(function()
         end
         do return end
     end)
-Window = Library:CreateWindow({ Title = "Wyse", Footer = "By: cometzf", Icon = 101944297121165, NotifySide = "Right", ShowCustomCursor = false })
+Window = Library:CreateWindow({ Title = "Wyse", Footer = "By: cometzf", Icon = 101944297121165, NotifySide = "Right", ShowCustomCursor = true })
 applyMonoTheme()
 pcall(function()
         Window:Toggle()
@@ -3480,28 +3467,14 @@ track(workspace.DescendantRemoving:Connect(function(obj)
         end
     end))
 for _, obj in ipairs(workspace:GetDescendants()) do addBall(obj) end
--- CBM: IntegrityController poe 16 bolas-decoy (TPS, MPS, ESA, MRS, PRS, AIFA, SAML, TCS,
--- EFL, FRM, VRF, VEF, VF, PCS, Ball, CBM) em 8000..8240, 80, 8000 e vigia Removed/Moved/Resized/
--- Changed/Child/Touched nelas. No CBM, filtra por tag "Ball" (que as decoys nao tem) e por regiao;
--- fora do CBM, getBalls e o original (toda BasePart da pasta / todo namedBall).
-local CollectionService = game:GetService("CollectionService")
-local function isRealBall(obj)
-        if not obj:IsA("BasePart") then return false end
-        if not CollectionService:HasTag(obj, "Ball") then return false end
-        local pos = obj.Position
-        if math.abs(pos.X) > 4000 or math.abs(pos.Z) > 4000 then return false end
-        return true
-end
 getBalls = function()
         local result = {}
         if ballsFolder then
             for _, obj in ipairs(ballsFolder:GetChildren()) do
-                if obj:IsA("BasePart") and (not IS_CBM or isRealBall(obj)) then table.insert(result, obj) end
+                if obj:IsA("BasePart") then table.insert(result, obj) end
             end
         else
-            for obj in pairs(namedBalls) do
-                if not IS_CBM or isRealBall(obj) then table.insert(result, obj) end
-            end
+            for obj in pairs(namedBalls) do table.insert(result, obj) end
         end
         return result
     end
@@ -3704,9 +3677,7 @@ VisualizerOutline.Color3 = ColMidGray
 VisualizerOutline.Transparency = 0.15
 VisualizerOutline.Adornee = nil
 VisualizerOutline.Parent = workspace
--- Load limpo: reachConfig.MasterToggle e o dado que o loop le (o Default do toggle so
--- muda a caixinha); nasce false, igual ao toggle.
-visConfig = { MasterToggle = false }
+visConfig = { MasterToggle = true }
 moveConfig = false
 visConfig.Infinite = moveConfig
 visConfig.CompReach = moveConfig
@@ -3720,10 +3691,10 @@ visConfig.OffsetX = moveConfig
 visConfig.OffsetY = moveConfig
 visConfig.OffsetZ = moveConfig
 reachConfig = visConfig
-visConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = false }
+visConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = true }
 -- Reach Ball: hitbox independente, fica em cima da bola (não depende do Reach do corpo)
 local ballReachConfig = { MasterToggle = false, Size = 6, OffsetX = 0, OffsetY = 0, OffsetZ = 0, MaxDist = 0, CustomSize = false, SizeX = 6, SizeY = 7, SizeZ = 6 }
-local ballVisConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = false }
+local ballVisConfig = { Enabled = false, Color = ColMidGray, Transparency = 0.6, Style = "Contorno + Vidro", Pulse = true }
 autoguardConfig = {}
 smoothState = false
 autoguardConfig.infJump = smoothState
@@ -3784,10 +3755,6 @@ stepAutoguard = function()
             p7_1_v9 = p7_1_v8 - p7_1_v3.Position
             p7_1_v9 = Vector3.new(p7_1_v9.X, 0, p7_1_v9.Z)
             if p7_1_v9.Magnitude < 0.05 then
-                -- CBM: Move() nao guarda alvo; zera a direcao antes de retornar para o char nao continuar.
-                if IS_CBM then
-                    p7_1_v4:Move(Vector3.zero)
-                end
                 do return end
             end
             p7_1_v14 = autoguardConfig
@@ -3801,15 +3768,7 @@ stepAutoguard = function()
             p7_1_v13 = smoothState.smoothedTarget - p7_1_v3.Position
             p7_1_v13 = Vector3.new(p7_1_v13.X, 0, p7_1_v13.Z)
             if p7_1_v13.Magnitude > autoguardConfig.deadZone then
-                if IS_CBM then
-                    -- CBM: MoveTo grava WalkToPoint (vigiado por IntegrityController.WatchedMoves.Walk) e
-                    -- nao preenche Humanoid.MoveDirection; o AnimateModule do HUB so toca walk no
-                    -- Humanoid.Running quando MoveDirection.Magnitude > 0.01, entao o char deslizava
-                    -- em idle. Move(dir) anda igual e dispara a animacao de andar.
-                    p7_1_v4:Move(p7_1_v13.Unit, false)
-                else
-                    p7_1_v4:MoveTo(p7_1_v3.Position + p7_1_v13)
-                end
+                p7_1_v4:MoveTo(p7_1_v3.Position + p7_1_v13)
             else
                 p7_1_v4:Move(Vector3.zero)
             end
@@ -5384,10 +5343,7 @@ local EMFModule = (function()
     }
 end)()
 ReachGroup = Tabs.Reach:AddLeftGroupbox("Bigfoot")
--- Load limpo: nenhum toggle nasce ligado. O Reach (firetouchinterest) comecava agindo
--- sozinho porque este Master Toggle nascia true (o dado real, reachConfig.MasterToggle,
--- tambem nasce false mais abaixo).
-ReachGroup:AddToggle("ReachMasterToggle", { Text = if IS_CBM then "Master Toggle (so visual no CBM)" else "Master Toggle", Default = false, Callback = function(p10_v1)
+ReachGroup:AddToggle("ReachMasterToggle", { Text = "Master Toggle", Default = true, Callback = function(p10_v1)
         reachConfig.MasterToggle = p10_v1
         do return end
     end }):AddKeyPicker("ReachMasterKeybind", { Default = "None", Text = "Reach Toggle", SyncToggleState = true, Mode = "Toggle" })
@@ -5442,14 +5398,14 @@ VisualizerGroup:AddSlider("VisualizerTransparency", { Text = "Transparency", Def
 VisualizerGroup:AddDropdown("VisualizerStyle", { Values = { "Contorno + Vidro", "Vidro (ForceField)", "Contorno" }, Default = "Contorno + Vidro", Text = "Estilo", Callback = function(p_name)
         visConfig.Style = p_name
     end })
-VisualizerGroup:AddToggle("VisualizerPulse", { Text = "Pulso suave", Default = false, Tooltip = "A transparência respira devagar, fica mais fácil de enxergar", Callback = function(p_on)
+VisualizerGroup:AddToggle("VisualizerPulse", { Text = "Pulso suave", Default = true, Tooltip = "A transparência respira devagar, fica mais fácil de enxergar", Callback = function(p_on)
         visConfig.Pulse = p_on
     end })
 local BallReachGroup = Tabs.ReachBall:AddLeftGroupbox("Reach Ball")
-BallReachGroup:AddToggle("BallReachToggle", { Text = "Master Toggle", Default = false, Tooltip = if IS_CBM then "Hitbox na bola mais próxima; no CBM so ativa com a bola dentro do Reach do corpo (visual, sem toque)" else "Hitbox em cima da bola mais próxima (independente do Reach do corpo)", Callback = function(p_on)
+BallReachGroup:AddToggle("BallReachToggle", { Text = "Master Toggle", Default = false, Tooltip = "Hitbox em cima da bola mais próxima (independente do Reach do corpo)", Callback = function(p_on)
         ballReachConfig.MasterToggle = p_on
     end }):AddKeyPicker("BallReachKeybind", { Default = "None", Text = "Reach Ball Toggle", SyncToggleState = true, Mode = "Hold" })
-BallReachGroup:AddSlider("BallReachMaxDist", { Text = "Distância máx. da bola", Default = 0, Min = 0, Max = 300, Rounding = 0, Tooltip = "Só ativa se a bola estiver até essa distância de você (0 = " .. (IS_CBM and "segue o Reach do corpo" or "sem limite") .. ")", Callback = function(p_v)
+BallReachGroup:AddSlider("BallReachMaxDist", { Text = "Distância máx. da bola", Default = 0, Min = 0, Max = 300, Rounding = 0, Tooltip = "Só ativa se a bola estiver até essa distância de você (0 = sem limite)", Callback = function(p_v)
         ballReachConfig.MaxDist = p_v
     end })
 BallReachGroup:AddSlider("BallReachSize", { Text = "Size", Default = 6, Min = 0, Max = 200, Rounding = 1, Callback = function(p_v)
@@ -5488,7 +5444,7 @@ BallVisGroup:AddSlider("BallVisualizerTransparency", { Text = "Transparency", De
 BallVisGroup:AddDropdown("BallVisualizerStyle", { Values = { "Contorno + Vidro", "Vidro (ForceField)", "Contorno" }, Default = "Contorno + Vidro", Text = "Estilo", Callback = function(p_name)
         ballVisConfig.Style = p_name
     end })
-BallVisGroup:AddToggle("BallVisualizerPulse", { Text = "Pulso suave", Default = false, Callback = function(p_on)
+BallVisGroup:AddToggle("BallVisualizerPulse", { Text = "Pulso suave", Default = true, Callback = function(p_on)
         ballVisConfig.Pulse = p_on
     end })
 BallESPGroup = Tabs.Ball:AddLeftGroupbox("Ball ESP")
@@ -5595,9 +5551,7 @@ task.spawn(function()
 -- [Ball Predict] porta do Vea Hub (track/lsq/flight/sim + renderer neon) adaptada as bolas do Wyse
 -- fisica: 60 Hz (tracker amostrado todo frame), gravidade efetiva (BodyForce), drag, hold de 0.31 s
 -- (BodyVelocity/impulso), curva lateral medida + estimativa por sidespin limitada, atrito e quique 0.61
--- Load limpo: o preditor nao liga sozinho em jogo nenhum. O Goal Indicator (so CBM)
--- existe como toggle mas nasce false.
-ballPredictConfig = if IS_CBM then { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1, GoalMark = false } else { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1 }
+ballPredictConfig = { Enabled = false, Color = ColPureWhite, Time = 2.5, Size = 1 }
 do
     local PRED_UP, PRED_FLAT = Vector3.yAxis, Vector3.new(1, 0, 1)
     local PRED_DT, PRED_DRAG = 1 / 60, math.exp(-0.115 / 60)
@@ -5629,43 +5583,14 @@ do
         end
     end
 
-    -- CBM: gravidade efetiva = soma o Y de todo BodyForce/VectorForce ativo (menos "Curve"/"CurveForce").
-    -- A bola do HUB tem um VectorForce "Gravity" (0, 530, 0) com massa 5.73: 196.2 - 530/5.73 = 103.65 u/s2,
-    -- que e o BallGravity do perfil de som (103.7) e a queda medida ao vivo (-102.7). O original lia
-    -- so o primeiro BodyForce (Stopper, Y=0) e previa com 196.2: a linha caia em metade do caminho.
-    -- Fora do CBM executa o codigo original logo abaixo.
+    -- gravidade efetiva: BodyForce (menos "Curve") altera a aceleracao da bola
     local function predGrav(b)
-        if IS_CBM then
-            local mass = b:GetMass()
-            if not mass or mass <= 1e-3 then return workspace.Gravity end
-            local fy = 0
-            for _, c in ipairs(b:GetChildren()) do
-                if c.Name ~= "Curve" and c.Name ~= "CurveForce" then
-                    if c:IsA("BodyForce") then
-                        fy += c.Force.Y
-                    elseif c:IsA("VectorForce") and c.Enabled and c.RelativeTo == Enum.ActuatorRelativeTo.World then
-                        fy += c.Force.Y
-                    end
-                end
-            end
-            return workspace.Gravity - fy / mass
-        end
-        -- gravidade efetiva: BodyForce (menos "Curve") altera a aceleracao da bola
         for _, c in ipairs(b:GetChildren()) do
             if c:IsA("BodyForce") and c.Name ~= "Curve" then
                 return workspace.Gravity - c.Force.Y / b:GetMass()
             end
         end
         return workspace.Gravity
-    end
-
-    -- CBM: arrasto horizontal do Stopper (BodyForce = -vHorizontal * 0.9): exp(-0.9/massa) por segundo.
-    -- Medido ao vivo: 14.91 -> 14.01 u/s em 0.397 s = 0.157/s = 0.9 / 5.727.
-    -- Fora do CBM devolve a constante PRED_DRAG original (o preditor nao muda).
-    local function predDrag(b)
-        if not IS_CBM then return PRED_DRAG end
-        local mass = b:GetMass()
-        return math.exp(-(0.9 / math.max(mass or 1, 0.05)) / 60)
     end
 
     -- regressao por minimos quadrados das amostras recentes de velocidade
@@ -5700,7 +5625,7 @@ do
                 t = table.create(12, 0), v = table.create(12, Vector3.zero), n = 0, i = 0,
                 lt = 0, lv = v, acc = nil, lift = nil, seg = now,
                 kick = v.Magnitude > 15 and now - PRED_DT or -9, spin = 0,
-                g = predGrav(b), drag = predDrag(b), gat = now,
+                g = predGrav(b), gat = now,
             }
             predTrk[b] = s
         end
@@ -5736,7 +5661,7 @@ do
             local w = b.AssemblyAngularVelocity.Y
             if math.abs(w) > math.abs(s.spin) then s.spin = w end
         end
-        if now - s.gat > 0.5 then s.g, s.drag, s.gat = predGrav(b), predDrag(b), now end
+        if now - s.gat > 0.5 then s.g, s.gat = predGrav(b), now end
         s.acc = predLsq(s, now, 0.15, s.seg, 3)
         s.lift = predLsq(s, now, 0.07, math.max(s.seg, s.kick + 0.008), 2)
         return s
@@ -5746,37 +5671,19 @@ do
     local function predFlight(b, s, now, v)
         local sp, age = (v * PRED_FLAT).Magnitude, now - s.kick
         predFl.hold, predFl.ay, predFl.cap, predFl.lat, predFl.fade, predFl.unsure, predFl.guess, predFl.bv = 0, 0, v.Y, 0, 0, false, false, nil
-        local bv
-        if IS_CBM then
-            -- CBM: o ApplyForces do HUB usa LinearVelocity (VectorVelocity + atributo Until).
-            -- No CBM so existe este caminho; o BodyVelocity original fica no else, fora do CBM.
-            bv = b:FindFirstChildOfClass("LinearVelocity")
-            if bv then
-                local maxf, hv = bv.MaxAxesForce, bv.VectorVelocity
-                local hvMag, vMag = hv.Magnitude, v.Magnitude
-                -- so confia no LinearVelocity se ele empurra a bola no mesmo sentido em que ela realmente anda
-                local aligned = hvMag < 0.25 or vMag < 1 or hv:Dot(v) > 0
-                -- ApplyForces prende a bola em VectorVelocity (XZ; Y com MaxAxesForce 0) ate o atributo Until
-                local untilT = bv:GetAttribute("Until")
-                local hold = untilT and math.min(untilT - now, 1) or 0
-                if hold > 0 and aligned then predFl.hold, predFl.bv = hold, bv end
+        local bv = b:FindFirstChildOfClass("BodyVelocity")
+        if bv then
+            local maxf, hv = bv.MaxForce, bv.Velocity
+            local hvMag, vMag = hv.Magnitude, v.Magnitude
+            -- so confia no BodyVelocity se ele empurra a bola no mesmo sentido em que ela realmente anda
+            -- (BodyVelocity velho/desligado apontando para tras fazia o tracado prever "pra tras")
+            local aligned = hvMag < 0.25 or vMag < 1 or hv:Dot(v) > 0
+            if maxf.Magnitude > 1e-3 and aligned and not (hvMag < 0.25 and vMag > 3) then
+                predBorn[bv] = predBorn[bv] or now
+                local hold = math.max(PRED_HOLD - (now - predBorn[bv]), 0)
+                if hold > 0 then predFl.hold, predFl.bv = hold, bv end
             end
-        else
-            bv = b:FindFirstChildOfClass("BodyVelocity")
-            if bv then
-                local maxf, hv = bv.MaxForce, bv.Velocity
-                local hvMag, vMag = hv.Magnitude, v.Magnitude
-                -- so confia no BodyVelocity se ele empurra a bola no mesmo sentido em que ela realmente anda
-                -- (BodyVelocity velho/desligado apontando para tras fazia o tracado prever "pra tras")
-                local aligned = hvMag < 0.25 or vMag < 1 or hv:Dot(v) > 0
-                if maxf.Magnitude > 1e-3 and aligned and not (hvMag < 0.25 and vMag > 3) then
-                    predBorn[bv] = predBorn[bv] or now
-                    local hold = math.max(PRED_HOLD - (now - predBorn[bv]), 0)
-                    if hold > 0 then predFl.hold, predFl.bv = hold, bv end
-                end
-            end
-        end
-        if not bv and age >= 0 and age < PRED_HOLD then
+        elseif age >= 0 and age < PRED_HOLD then
             local a = s.lift
             if a then
                 if a.Y >= -40 then
@@ -5818,18 +5725,13 @@ do
     local function predSim(b, s, now, floor, maxn)
         local pos, vel = b.Position, s.vel or b.AssemblyLinearVelocity
         predFlight(b, s, now, vel)
-        local dt, gv, drag = PRED_DT, Vector3.new(0, s.g, 0), s.drag or PRED_DRAG
+        local dt, gv = PRED_DT, Vector3.new(0, s.g, 0)
         local hold, lat, fade, bv = predFl.hold, predFl.lat, predFl.fade, predFl.bv
         local capy = predFl.cap
         local cap, hv
         if bv then
-            if IS_CBM then
-                local f, vel0 = bv.MaxAxesForce, bv.VectorVelocity
-                cap, hv = Vector3.new(math.abs(f.X), math.abs(f.Y), math.abs(f.Z)) / b:GetMass(), vel0
-            else
-                local f, mass = bv.MaxForce, b:GetMass()
-                cap, hv = Vector3.new(math.abs(f.X), math.abs(f.Y), math.abs(f.Z)) / mass, bv.Velocity
-            end
+            local f, mass = bv.MaxForce, b:GetMass()
+            cap, hv = Vector3.new(math.abs(f.X), math.abs(f.Y), math.abs(f.Z)) / mass, bv.Velocity
         end
         local t = 0
         predSimN, predLandI = 0, 0
@@ -5869,7 +5771,7 @@ do
                         nv = Vector3.new(nv.X * f, nv.Y, nv.Z * f)
                     end
                 else
-                    nv = Vector3.new(nv.X * drag, nv.Y, nv.Z * drag)
+                    nv = Vector3.new(nv.X * PRED_DRAG, nv.Y, nv.Z * PRED_DRAG)
                 end
             end
             pos += (vel + nv) * (dt / 2)
@@ -5914,7 +5816,6 @@ do
         table.clear(fx.bulkc)
         fx.sig.n, fx.sig.size, fx.sig.col, fx.sig.dirty = -1, nil, nil, false
         fx.shown, fx.spot, fx.at, fx.last, fx.lv, fx.ball, fx.bpos = false, nil, 0, 1, Vector3.zero, nil, nil
-        fx.goal, fx.goalTag = nil, nil
         if fx.folder then pcall(function() fx.folder:Destroy() end) end
         local f = Instance.new("Folder")
         f.Name = "Wyse_BallPredict"
@@ -5942,8 +5843,6 @@ do
 
     local function predHide()
         local fx = predFx
-        if fx.goal then fx.goal.Transparency = 1 end
-        if fx.goalTag then fx.goalTag.Visible = false end
         if not fx.shown then return end
         fx.shown, fx.spot, fx.sig.n = false, nil, -1
         for _, p in ipairs(fx.tris) do p.Transparency = 1 end
@@ -6039,104 +5938,6 @@ do
         end
     end
 
-    -- CBM: Indicador de gol: marca o ponto onde a linha prevista cruza o plano do gol. Usa as mesmas
-    -- regras do GoalMouthCrossing do jogo (BallSoundsProfile): plano em |Z| = Goal.LineZ +
-    -- Config.BallRadius, gol quando |X| < Goal.HalfWidth - Goal.PostRadius e Y < Goal.CrossbarY -
-    -- Goal.PostRadius. Verde = entra; vermelho = sai (lado ou por cima). Sem cruzamento = some.
-    -- So e chamado quando IS_CBM e ballPredictConfig.GoalMark (default false fora do CBM).
-    local goalGeom = { ok = false, at = -math.huge, z = 349.7, halfW = 19.8, barY = 18.7, postR = 0.45, ballR = 1.2 }
-    local function goalLoad(now)
-        if goalGeom.ok or now - goalGeom.at < 3 then return end
-        goalGeom.at = now
-        local mods = game:GetService("ReplicatedStorage"):FindFirstChild("Modules")
-        local prof = mods and mods:FindFirstChild("BallSoundsProfile")
-        if not prof then return end
-        local ok, t = pcall(require, prof)
-        if ok and type(t) == "table" and type(t.Goal) == "table" then
-            local g = t.Goal
-            goalGeom.z = tonumber(g.LineZ) or goalGeom.z
-            goalGeom.halfW = tonumber(g.HalfWidth) or goalGeom.halfW
-            goalGeom.barY = tonumber(g.CrossbarY) or goalGeom.barY
-            goalGeom.postR = tonumber(g.PostRadius) or goalGeom.postR
-            if type(t.Config) == "table" then
-                goalGeom.ballR = tonumber(t.Config.BallRadius) or goalGeom.ballR
-            end
-            goalGeom.ok = true
-        end
-    end
-
-    local function predGoalPart()
-        local fx = predFx
-        if fx.goal and fx.goal.Parent then return fx.goal end
-        local p = Instance.new("Part")
-        p.Name, p.Material, p.Shape = "Wyse_GoalMark", Enum.Material.Neon, Enum.PartType.Ball
-        p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
-        p.Transparency = 1
-        p.Parent = fx.folder
-        local bg = Instance.new("BillboardGui")
-        bg.Name = "Tag"
-        bg.Size = UDim2.new(0, 80, 0, 24)
-        bg.StudsOffsetWorldSpace = Vector3.new(0, 2.4, 0)
-        bg.AlwaysOnTop = true
-        bg.MaxDistance = 600
-        local tl = Instance.new("TextLabel")
-        tl.Name = "Text"
-        tl.Size = UDim2.fromScale(1, 1)
-        tl.BackgroundTransparency = 1
-        tl.Font = Enum.Font.GothamBold
-        tl.TextSize = 16
-        tl.TextStrokeTransparency = 0.3
-        tl.Text = ""
-        tl.Visible = false
-        tl.Parent = bg
-        bg.Parent = p
-        fx.goal, fx.goalTag = p, tl
-        return p
-    end
-
-    local function predGoalMark(first, land, radius)
-        local fx = predFx
-        local function hideGoal()
-            if fx.goal then fx.goal.Transparency = 1 end
-            if fx.goalTag then fx.goalTag.Visible = false end
-        end
-        if not IS_CBM or not ballPredictConfig.GoalMark then
-            hideGoal()
-            return
-        end
-        local g = goalGeom
-        goalLoad(os.clock())
-        local plane = g.z + g.ballR
-        local pts = fx.pts
-        local cross = nil
-        for i = first + 1, land do
-            local a, b = pts[i - 1], pts[i]
-            local az, bz = math.abs(a.Z), math.abs(b.Z)
-            if az < plane and bz >= plane and a.Z * b.Z > 0 and bz > az then
-                cross = a:Lerp(b, (plane - az) / (bz - az))
-                break
-            end
-        end
-        if not cross then
-            hideGoal()
-            return
-        end
-        local inside = math.abs(cross.X) < g.halfW - g.postR and cross.Y < g.barY - g.postR
-        local col = inside and Color3.fromRGB(60, 255, 120) or Color3.fromRGB(255, 70, 70)
-        local p = predGoalPart()
-        local sz = 2.2 * ballPredictConfig.Size
-        p.Size = Vector3.new(sz, sz, sz)
-        p.Color = col
-        p.Transparency = 0.05
-        p.CFrame = CFrame.new(cross)
-        local tag = fx.goalTag
-        if tag then
-            tag.Text = inside and "GOL" or "FORA"
-            tag.TextColor3 = col
-            tag.Visible = true
-        end
-    end
-
     local function predDraw(first, land, radius)
         local fx = predFx
         local pts = fx.pts
@@ -6175,9 +5976,6 @@ do
         fx.spot = fx.spot and fx.spot:Lerp(g, 0.35) or g
         predGround(CFrame.new(fx.spot) * CFrame.Angles(0, os.clock() * 0.6, 0), (1.86 + math.sin(os.clock() * 5) * 0.14) * size, col, fresh)
         workspace:BulkMoveTo(fx.bulkp, fx.bulkc, Enum.BulkMoveMode.FireCFrameChanged)
-        if IS_CBM then
-            predGoalMark(first, land, radius)
-        end
         sig.size, sig.col, sig.n, sig.dirty = tsize, col, n, false
     end
 
@@ -6321,8 +6119,6 @@ do
         local fx = predFx
         for _, p in ipairs(fx.tris) do pcall(function() p:Destroy() end) end
         for _, p in ipairs(fx.hex) do pcall(function() p:Destroy() end) end
-        if fx.goal then pcall(function() fx.goal:Destroy() end) end
-        fx.goal, fx.goalTag = nil, nil
         table.clear(fx.tris)
         table.clear(fx.hex)
         table.clear(fx.pts)
@@ -6377,12 +6173,6 @@ BallPredictGroup:AddSlider("BallPredictSize", { Text = "Predict Size", Default =
         ballPredictConfig.Size = p_v
         do return end
     end })
-if IS_CBM then
-BallPredictGroup:AddToggle("GoalMarkToggle", { Text = "Goal Indicator", Default = false, Tooltip = "Bolinha no ponto onde a bola cruza a linha do gol (verde = entra, vermelho = nao entra)", Callback = function(p_on)
-        ballPredictConfig.GoalMark = p_on
-        do return end
-    end })
-end
 -- [Curve Detector] le o spin real da bola (AssemblyAngularVelocity) e a aceleracao lateral medida
 -- Giro: projeta o spin no eixo "direita" da direcao horizontal de viagem (right = h x up).
 --   omega.right < 0 -> topspin (o topo da bola anda junto com o deslocamento; tende a cair)
@@ -6390,7 +6180,7 @@ end
 -- Curva: medida pela aceleracao lateral (acc.right, >0 = direita) depois do hold pos-chute;
 --   durante o hold (BodyVelocity ou 0.31 s apos chute) usa a estimativa do Vea pelo sidespin (omega.Y)
 BallCurveGroup = Tabs.Ball:AddRightGroupbox("Curve Detector")
-ballCurveConfig = { Enabled = false, Badge = false }
+ballCurveConfig = { Enabled = false, Badge = true }
 local curveRowSpin, curveRowSide, curveRowCurve
 do
     local UP, FLAT = Vector3.yAxis, Vector3.new(1, 0, 1)
@@ -6773,7 +6563,7 @@ BallCurveGroup:AddToggle("BallCurveToggle", { Text = "Curve Detector", Default =
         syncBallCurve()
         do return end
     end })
-BallCurveGroup:AddToggle("BallCurveBadge", { Text = "Legenda na bola", Default = false, Callback = function(p_on)
+BallCurveGroup:AddToggle("BallCurveBadge", { Text = "Legenda na bola", Default = true, Callback = function(p_on)
         ballCurveConfig.Badge = p_on
         syncBallCurve()
         do return end
@@ -6826,8 +6616,7 @@ AutoguardToggle = AutoguardGroup:AddToggle("AutoguardToggle", { Text = "Enabled"
         setAutoguard(p53_v1)
         do return end
     end })
--- Autoguard: keybind removida (o LeftAlt disparava o toggle sem querer); liga/desliga
--- so pela caixinha do menu.
+AutoguardToggle:AddKeyPicker("AutoguardKeybind", { Default = "LeftAlt", Text = "Toggle Key", SyncToggleState = true, Mode = "Toggle" })
 AutoguardGroup:AddDivider()
 AutoguardGroup:AddSlider("AGFollowDist", { Text = "Follow Distance", Default = 1.8, Min = 0.5, Max = 2, Rounding = 1, Callback = function(p18_v1)
         autoguardConfig.followDistance = p18_v1
@@ -8186,28 +7975,7 @@ SkyboxGroup:AddInput("SkyboxCustomId", { Text = "Custom ID", Default = "", Numer
     end })
 -- Auto Leg (importado do script antigo): troca o pé R/L conforme o lado da bola.
 -- Depende do módulo ToolManagement na Backpack e da GUI "Start" do jogo antigo; só a identificação da bola mudou.
-local AutoLeg = { enabled = false, debug = false, conn = nil, modInst = nil, mod = nil, nextAt = 0, lastSwitch = -math.huge, lastMsg = nil, lastAt = -math.huge }
--- CBM: o pe fica no modulo cliente ReplicatedStorage.ClientModules.MechanicsModule (o mesmo
--- que as ferramentas leem em OnPress via GetFoot e que a tecla LegSwitch chama via SwitchFoot).
--- O ToolManagement da Backpack (jogo antigo) segue como fallback e e o unico caminho fora do CBM.
-function AutoLeg.cbm()
-        if not IS_CBM then return nil end
-        local m = AutoLeg.cbmObj
-        if m and AutoLeg.cbmInst and AutoLeg.cbmInst.Parent then return m end
-        local now = os.clock()
-        if now < (AutoLeg.cbmAt or 0) then return nil end
-        AutoLeg.cbmAt = now + 2
-        local cm = game:GetService("ReplicatedStorage"):FindFirstChild("ClientModules")
-        local inst = cm and cm:FindFirstChild("MechanicsModule")
-        AutoLeg.cbmInst, AutoLeg.cbmObj = inst, nil
-        if inst then
-            local ok, mod = pcall(require, inst)
-            if ok and type(mod) == "table" and type(mod.SwitchFoot) == "function" then
-                AutoLeg.cbmObj = mod
-            end
-        end
-        return AutoLeg.cbmObj
-    end
+local AutoLeg = { enabled = false, debug = true, conn = nil, modInst = nil, mod = nil, nextAt = 0, lastSwitch = -math.huge, lastMsg = nil, lastAt = -math.huge }
 function AutoLeg.module()
         local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
         local inst = bp and (bp:FindFirstChild("ToolManagement") or bp:FindFirstChild("ToolManagment"))
@@ -8231,11 +7999,6 @@ function AutoLeg.report(msg)
         end
         AutoLeg.lastMsg, AutoLeg.lastAt = msg, now
         print("[Wyse][AutoLeg] " .. msg)
-        -- CBM: a confirmacao de troca nao aparece na tela; so os outros motivos viram aviso.
-        -- Fora do CBM o aviso original continua para todo motivo.
-        if IS_CBM and msg:sub(1, 12) == "troquei para" then
-            return
-        end
         pcall(function()
             Library:Notify({ Title = "Auto Leg", Description = msg, Time = 4 })
         end)
@@ -8256,50 +8019,6 @@ function AutoLeg.keys(t)
 -- API do jogo novo: GetLegStatus() devolve "R" ou "L"; Switch() ALTERNA o pé (não define).
 -- devolve um texto dizendo o que aconteceu (usado no diagnóstico)
 function AutoLeg.step(ball, root)
-        if IS_CBM then
-            -- CBM: so o MechanicsModule do HUB; se ele faltar nao cai no ToolManagement original.
-            local m = AutoLeg.cbm()
-            if not m then
-                return "MechanicsModule não encontrado"
-            end
-            if not ball then
-                return "nenhuma bola encontrada (getBalls vazio)"
-            end
-            if type(m.GetDebounce) == "function" and m:GetDebounce() then
-                return "movimento em andamento, não troco agora"
-            end
-            if m.HoldingBall or m.Diving or m.Catching or m.Ragdolling or m.GettingUp or m.Ankling then
-                return "ação em andamento, não troco agora"
-            end
-            local d = (ball.Position - root.Position):Dot(root.CFrame.RightVector)
-            if math.abs(d) < 0.25 then
-                return "bola alinhada, sem troca"
-            end
-            local foot = (d > 0 and "R") or "L"
-            local current = type(m.GetFoot) == "function" and m:GetFoot() or m.Foot
-            if current == foot then
-                return "pé já está em " .. foot
-            end
-            local now = os.clock()
-            if now - AutoLeg.lastSwitch < 0.2 then
-                return "aguardando o pé atualizar"
-            end
-            AutoLeg.lastSwitch = now
-            m:SwitchFoot()
-            local after = type(m.GetFoot) == "function" and m:GetFoot() or m.Foot
-            if after ~= foot then
-                -- SwitchFoot retorna cedo enquanto ha troca presa no t9 (GetDebounce). Escrevo o
-                -- mesmo campo que GetFoot devolve e o atributo que HUD/ShiftLock leem, que e
-                -- exatamente o que o SwitchFoot faz depois de alternar.
-                m.Foot = foot
-                pcall(function() LocalPlayer:SetAttribute("Foot", foot) end)
-                after = type(m.GetFoot) == "function" and m:GetFoot() or m.Foot
-            end
-            if after ~= foot then
-                return "não consegui trocar (continua em " .. tostring(after) .. ")"
-            end
-            return "troquei para " .. foot
-        end
         local t = AutoLeg.module()
         if not t then
             return "ToolManagement/ToolManagment não encontrado na Backpack"
@@ -8343,31 +8062,6 @@ function AutoLeg.step(ball, root)
         end
         return "troquei para " .. foot
     end
--- CBM: cada troca de pe dispara HudModule.ShowSwitch, um "L"/"R" grande na tela
--- (PlayerGui.Main.SwitchFrame). O popup e escondido: ShowSwitch so mexe em TextTransparency e
--- UIScale dos filhos, nunca em Visible, entao nao aparece nem no switch manual.
--- Fora do CBM o popup segue o comportamento original do jogo.
-local switchFrameHidden = nil
-local function hideSwitchPopup()
-        local pg = LocalPlayer:FindFirstChild("PlayerGui")
-        local main = pg and pg:FindFirstChild("Main")
-        local sf = main and main:FindFirstChild("SwitchFrame")
-        if not sf or switchFrameHidden == sf then return end
-        switchFrameHidden = sf
-        for _, c in ipairs(sf:GetDescendants()) do
-            if c:IsA("GuiObject") then c.Visible = false end
-        end
-        sf.Visible = false
-end
-if IS_CBM then
-        pcall(hideSwitchPopup)
-        task.spawn(function()
-                while alive do
-                        pcall(hideSwitchPopup)
-                        task.wait(0.5)
-                end
-        end)
-end
 local AutoLegGroup = Tabs.Character:AddRightGroupbox("Auto Leg")
 AutoLegGroup:AddToggle("AutoLegToggle", { Text = "Auto Switch Leg", Default = false, Tooltip = "Troca o pé R/L conforme o lado da bola", Callback = function(p_on)
         AutoLeg.enabled = p_on
@@ -8397,7 +8091,7 @@ AutoLegGroup:AddToggle("AutoLegToggle", { Text = "Auto Switch Leg", Default = fa
             AutoLeg.report(ok and res or ("erro: " .. tostring(res)))
         end)
     end })
-AutoLegGroup:AddToggle("AutoLegDebug", { Text = "Avisos de diagnóstico", Default = false, Tooltip = "Mostra na tela o motivo de o Auto Leg trocar ou não", Callback = function(p_on)
+AutoLegGroup:AddToggle("AutoLegDebug", { Text = "Avisos de diagnóstico", Default = true, Tooltip = "Mostra na tela o motivo de o Auto Leg trocar ou não", Callback = function(p_on)
         AutoLeg.debug = p_on
     end })
 CharConfigGroup = Tabs.Config:AddLeftGroupbox("Character")
@@ -8495,7 +8189,7 @@ MenuGroup:AddToggle("KeybindMenuOpen", { Default = Library.KeybindFrame.Visible,
         Library.KeybindFrame.Visible = p29_v1
         do return end
     end })
-MenuGroup:AddToggle("ShowCustomCursor", { Text = "Custom Cursor", Default = false, Callback = function(p1_v1)
+MenuGroup:AddToggle("ShowCustomCursor", { Text = "Custom Cursor", Default = true, Callback = function(p1_v1)
         Library.ShowCustomCursor = p1_v1
         do return end
     end })
@@ -8565,15 +8259,11 @@ track(LocalPlayer.Idled:Connect(function()
         if not moveConfig.antiAFK then
             do return end
         end
-        -- CBM: anti-AFK sem VirtualUser; o servico e monitorado e nao pode ser criado.
-        -- Fora do CBM mantem o anti-AFK original via VirtualUser.
-        if not IS_CBM then
-            pcall(function()
-                VirtualUser:CaptureController()
-                VirtualUser:ClickButton2(Vector2.new())
-                do return end
-            end)
-        end
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
+            do return end
+        end)
         do return end
     end))
 track(UserInputService.JumpRequest:Connect(function()
@@ -8641,24 +8331,10 @@ local getBallReach = function(root)
             return nil
         end
         local c = ballReachConfig
-        local box = c.CustomSize and Vector3.new(c.SizeX, c.SizeY, c.SizeZ) or Vector3.new(c.Size, c.Size + 1, c.Size)
-        if IS_CBM then
-                -- CBM: o Reach Ball usa o mesmo alcance do Reach do corpo (getReachBox/getReachCenter:
-                -- Size, tamanho personalizado, Comp Reach, Infinite e offsets). Antes a caixa ficava
-                -- centrada na bola, entao com MaxDist 0 (padrao) qualquer bola do mapa entrava; com
-                -- o Reach pequeno a bola so e pega de perto. MaxDist > 0 continua como limite extra.
-                local bodyBox = getReachBox(root.Position)
-                local bodyCenter = getReachCenter(root)
-                local half = bodyBox * 0.5
-                local r = math.max(ball.Size.X, ball.Size.Y, ball.Size.Z) * 0.5
-                local rel = bodyCenter:PointToObjectSpace(ball.Position)
-                if math.abs(rel.X) > half.X + r or math.abs(rel.Y) > half.Y + r or math.abs(rel.Z) > half.Z + r then
-                        return nil
-                end
-        end
         if c.MaxDist > 0 and (ball.Position - root.Position).Magnitude > c.MaxDist then
-                return nil
+            return nil
         end
+        local box = c.CustomSize and Vector3.new(c.SizeX, c.SizeY, c.SizeZ) or Vector3.new(c.Size, c.Size + 1, c.Size)
         return CFrame.new(ball.Position) * CFrame.new(c.OffsetX, c.OffsetY, c.OffsetZ), box
     end
 local HIDDEN_CF = CFrame.new(0, 1e7, 0)
@@ -8711,13 +8387,6 @@ local function updateReachPart(part, busyKey, center, box, char, root)
         end
         part.Size = box
         part.CFrame = center
-        if IS_CBM then
-                -- CBM: o servidor valida a reacao e bane Ownership fora do alcance real (ban
-                -- "Code 505" observado com MechanicsModule:React a ~55 studs; Owner revertido
-                -- pelo servidor). No CBM a hitbox e so local: sem firetouchinterest, Reach e
-                -- Reach Ball viram visualizador/consulta. Fora do CBM o loop original segue igual.
-                return
-        end
         if _G[busyKey] then
             return
         end
@@ -8787,19 +8456,10 @@ track(RunService.RenderStepped:Connect(function(p41_v1)
             do return end
         end
         p41_v5 = false
-        if IS_CBM then
-            -- CBM: as ferramentas ficam em PlayerScripts.Tools (Folders Shoot/Pass/Long/Tackle/Dribble),
-            -- nunca como filho do Character; o gate antigo dava sempre false e o reach nunca ligava.
-            -- No CBM so este gate roda; o loop por Character e o caminho original, fora do CBM.
-            local toolsFolder = LocalPlayer:FindFirstChild("PlayerScripts")
-            toolsFolder = toolsFolder and toolsFolder:FindFirstChild("Tools")
-            p41_v5 = toolsFolder ~= nil and toolsFolder:FindFirstChild("Shoot") ~= nil
-        else
-            for p41_v9, p41_v10 in ipairs({ "Shoot", "Kick", "Pass", "Long", "Tackle", "Dribble", "Save", "Clear", "GK" }) do
-                if p41_v2:FindFirstChild(p41_v10) then
-                    p41_v5 = true
-                    do break end
-                end
+        for p41_v9, p41_v10 in ipairs({ "Shoot", "Kick", "Pass", "Long", "Tackle", "Dribble", "Save", "Clear", "GK" }) do
+            if p41_v2:FindFirstChild(p41_v10) then
+                p41_v5 = true
+                do break end
             end
         end
         p41_v6 = reachConfig.Infinite or reachConfig.MasterToggle
@@ -8818,15 +8478,9 @@ track(RunService.RenderStepped:Connect(function(p41_v1)
         end
         updateReachPart(BallReachPart, "__Wyse_BALLREACH_BUSY", ballCenter, ballBox, p41_v2, p41_v4)
         updateVisual(BallVisualizerPart, BallVisualizerOutline, ballVisConfig, ballCenter, ballBox)
-        -- CBM: IntegrityController:CheckSpeed manda "Speed" quando WalkSpeed/JumpPower passa do
-        -- baseline (StarterPlayer.CharacterWalkSpeed=19 / CharacterJumpPower=45). O original escrevia
-        -- JumpPower=50 todo frame -> report no primeiro frame. No CBM nao escreve nem troca
-        -- UseJumpPower; fora do CBM o comportamento original continua.
-        if not IS_CBM then
-            p41_v3.JumpPower = moveConfig.jumpPower
-            if p41_v3.UseJumpPower == false then
-                p41_v3.UseJumpPower = true
-            end
+        p41_v3.JumpPower = moveConfig.jumpPower
+        if p41_v3.UseJumpPower == false then
+            p41_v3.UseJumpPower = true
         end
         p41_v7 = Toggles.CharSpeedToggle.Value and (Options.CharSpeed.Value > 0)
         if p41_v7 then
@@ -8919,7 +8573,7 @@ pcall(function()
         do return end
     end)
 getgenv().wyse = { loaded = true }
-_G.Wyse = { isCBM = IS_CBM, isEMF = IS_EMF, emf = EMFModule, config = moveConfig, smooth = autoguardConfig, boosters = boosterState, reach = reachConfig, ballReach = ballReachConfig, setFrameUnlock = setFrameUnlock, unload = function()
+_G.Wyse = { isEMF = IS_EMF, emf = EMFModule, config = moveConfig, smooth = autoguardConfig, boosters = boosterState, setFrameUnlock = setFrameUnlock, unload = function()
         local p16_v1, p16_v2, p16_v5
         for p16_v4, p16_v5 in pairs(ballEspHighlights) do
             pcall(function()

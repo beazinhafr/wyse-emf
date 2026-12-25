@@ -174,16 +174,29 @@ toast.status("carregando build...", "load")
 toast.progress(0.15)
 
 local stamp = tostring(os.time())
+-- Cada jogo tem build standalone (Wyse base + a aba do jogo): o loader escolhe pelo
+-- GameId/PlaceId e cai no wyse_cbm.lua para jogo desconhecido.
+local BUILD = "wyse_cbm.lua"
+do
+    local gid, pid = game.GameId, game.PlaceId
+    if gid == 4743794878 or pid == 17028263624 then
+        BUILD = "wyse_tcs.lua"
+    elseif gid == 10774027564 or pid == 121477099199072 then
+        BUILD = "wyse_emf.lua"
+    elseif gid == 5449948450 then
+        BUILD = "wyse_cbm.lua"
+    end
+end
 -- raw primeiro: jsDelivr guarda cache de @branch por ate ~12 h e serviria build velho
 -- logo depois de um push. jsDelivr fica de reserva para quando o raw estiver fora.
 local candidates = {
     {
         label = "raw.githubusercontent",
-        url = "https://raw.githubusercontent.com/" .. REPO .. "/" .. BRANCH .. "/dist/wyse_emf.lua?t=" .. stamp,
+        url = "https://raw.githubusercontent.com/" .. REPO .. "/" .. BRANCH .. "/dist/" .. BUILD .. "?t=" .. stamp,
     },
     {
         label = "jsDelivr",
-        url = "https://cdn.jsdelivr.net/gh/" .. REPO .. "@" .. BRANCH .. "/dist/wyse_emf.lua?t=" .. stamp,
+        url = "https://cdn.jsdelivr.net/gh/" .. REPO .. "@" .. BRANCH .. "/dist/" .. BUILD .. "?t=" .. stamp,
     },
 }
 
@@ -214,7 +227,7 @@ for i, cand in ipairs(candidates) do
     toast.status("baixando build (" .. cand.label .. ")", "load")
     toast.progress(0.35 + 0.15 * i)
     local body = tryGet(cand.url)
-    chunk = tryCompile(body, "=wyse_emf")
+    chunk = tryCompile(body, "=wyse")
     if chunk then
         usedSource = cand.label
         break
@@ -222,14 +235,14 @@ for i, cand in ipairs(candidates) do
 end
 
 if not chunk then
-    toast.status("remoto falhou, usando wyse_emf.lua local", "load")
+    toast.status("remoto falhou, usando " .. BUILD .. " local", "load")
     toast.progress(0.75)
-    local ok, body = pcall(readfile, "wyse_emf.lua")
+    local ok, body = pcall(readfile, BUILD)
     if ok then
-        chunk = tryCompile(body, "=wyse_emf")
+        chunk = tryCompile(body, "=wyse")
         if chunk then
-            usedSource = "local (Workspace)"
-            warn("[Wyse] remoto falhou; usando wyse_emf.lua local (Workspace)")
+            usedSource = "local (Workspace) " .. BUILD
+            warn("[Wyse] remoto falhou; usando " .. BUILD .. " local (Workspace)")
         end
     end
 end

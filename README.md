@@ -4,7 +4,7 @@ Duas builds saem do menu **Wyse** (`build/script mps.txt`) e a do TCS e standalo
 
 - `dist/wyse_emf.lua` — build do **[EMF] Futsal** (`GameId 10774027564` / `PlaceId 121477099199072`): Wyse + aba **EMF Futsal** (chute teleguiado até o gol, tipo míssil). Sem o HUB CBM (403.121 bytes)
 - `dist/wyse_cbm.lua` — build do **[CBM] HUB** (`GameId 5449948450`): Wyse + HUB CBM + Char Skin/lista PRS. Sem a aba EMF (363.150 bytes)
-- `dist/wyse_tcs.lua` ? build do **TCS** (`GameId 4743794878` / `PlaceId 17028263624`): script **standalone** na UI nativa do **Sirocco** (sem Wyse base, sem aba) com o motor TCS: abas Bola (Reach, Reach Ball, Shield, Ball ESP, Ball Trail, Ball Predict), Auto (Auto Tackle, Auto Domain, Auto Leg, Auto Follow, Hambolo), GK, Silent Aim (Silent Aim Pass, Silent Aim, Teleguiado), Skin (Char Skin, Lista PRS) e Misc, mais Configs e Settings (352.803 bytes)
+- `dist/wyse_tcs.lua` ? build do **TCS** (`GameId 4743794878` / `PlaceId 17028263624`): script **standalone** na UI nativa do **Sirocco** (sem Wyse base, sem aba) com o motor TCS: abas Bola (Reach, Reach Ball, Shield, Ball ESP, Ball Trail, Ball Predict), Auto (Auto Tackle, Auto Domain, Auto Leg, Auto Follow, Hambolo), GK, Silent Aim (Silent Aim Pass, Silent Aim, Teleguiado), Skin (Char Skin, Lista PRS) e Misc, mais Configs e Settings (350.437 bytes)
 - `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 24.001 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → build local do Workspace; escolhe o `dist/` pelo `GameId`/`PlaceId`; 9.229 bytes)
 
@@ -193,7 +193,7 @@ UI: `Sirocco.new({ name = "tcs", accentFrom = 4, menuKey = Enum.KeyCode.Insert, 
 
 | aba | card | opcoes | o que faz |
 |---|---|---|---|
-| Bola | Reach | Reach (+ keybind), Infinite Reach, Reach Size (0,5-100, padrao 10), Visualizer + Visualizer Color | hook em `__index` (Position) + `__namecall` (`GetPartBoundsInBox`) + `firetouchinterest` nos membros a cada 0,03 s; claim por `ChangeOwner(b, "Tackle")` (+ `ChangeValue`) quando a bola nao e sua, com throttle de 0,1 s. Bola chutada por outro jogador (`BodyVelocity` com nome diferente do seu e velocidade >= 20, ou em voo com posse rival): ima (vector magnet) adota a BV dele, forca `MaxForce = 1e7`, reescreve a `Velocity` rumo aos seus pes (25-95 studs/s), puxa `AssemblyLinearVelocity` quando a rede e sua e dispara `ChangeOwner`/`ChangeValue`/`React(b, 1.5e7, want)`, com throttle de 0,1 s; o alcance efetivo vira 3x o Reach Size (minimo 30) enquanto a bola esta quente. Nunca toca a BV com o seu nome (chute proprio fica intacto) e ignora `ReactDecline`/`DribbleDecline` no alvo. Reach e Ball Reach podem ficar ligados ao mesmo tempo: valem os dois limites juntos (corpo-bola <= Reach Size e membro-bola <= Ball Reach Size), cada um com o seu visualizador; Infinite Reach continua exclusivo com Reach (liga-lo desliga o Reach, mas nao o Ball Reach) |
+| Bola | Reach | Reach (+ keybind), Infinite Reach, Reach Size (0,5-100, padrao 10), Visualizer + Visualizer Color | hook em `__index` (Position) + `__namecall` (`GetPartBoundsInBox`) + `firetouchinterest` nos membros a cada 0,03 s; claim por `ChangeOwner(b, "Tackle")` (+ `ChangeValue`) quando a bola nao e sua, com throttle de 0,1 s. Bola do rival nao e mais puxada (ima/vector magnet removido na v1.2.23): a BV de outro jogador nao e tocada, nao ha `React` nem alcance de 3x. Chute proprio intacto. Reach e Ball Reach podem ficar ligados ao mesmo tempo: valem os dois limites juntos (corpo-bola <= Reach Size e membro-bola <= Ball Reach Size), cada um com o seu visualizador; Infinite Reach continua exclusivo com Reach (liga-lo desliga o Reach, mas nao o Ball Reach) |
 | Bola | Reach Ball | Ball Reach (+ keybind), Ball Reach Size (0,5-100, padrao 10), Visualizer + cor | mesmo hook com o alcance/visualizador na bola (distancia maxima membro-bola); pode ficar ligado junto com o Reach (os dois limites valem ao mesmo tempo) e desenha um segundo visualizador (`orb2`) na bola |
 | Bola | Shield | Shield (+ keybind), Shield Range (2-12, padrao 7) | mantem posse: 7x `ChangeOwner` + `ChangeValue` por `TPS` dentro do raio, a cada 0,02 s |
 | Bola | Ball ESP | Ball ESP, Fill Color (alfa = opacidade), Outline Color | `Highlight` (padrao branco 50% / contorno cinza 200) com `Adornee` = bola. O jogo destroi `Highlight` filho direto da bola, entao o Highlight mora numa pasta da camera (`ws.CurrentCamera`) com `Adornee` apontando para a bola |
@@ -258,6 +258,8 @@ Os simbolos internos e textos que denunciavam a origem foram renomeados no propr
 Textos: `warn("[vea] ...")` virou `warn("[TCS] ...")`, o notify do Set Target chama `tcsNotify("Target saved")` (sem titulo antigo), `hxPress`/`hxFlash` viraram `tcsPress`/`tcsFlash`, o elemento do painel de setas virou `tcsArrows`, `Avatar Stealer` virou `Copiar Avatar`, descricoes sem nome de site/grupo antigo, e a lib Sirocco embutida saiu sem comentarios/`warn` com o nome do Wyse (`[Wyse]` -> `[Sirocco]`). Ficaram como estavam: `PRS_VIEW`/`PRS_PLAYERS`, labels e flags `Lista PRS:*`, chaves de config e o campo `sync` dos keybinds. No build final: 0 ocorrencias de `Wyse|wyse|EMF|WindUI|wolfz|prstracker|Auto Skill|Stealer|skid|VEA|hxPress|hxFlash|skl|md.sk`.
 
 ## Reach com ima na bola rival (v1.2.16)
+
+> Removido na v1.2.23: o ima (vector magnet), o alcance quente de 3x (`mlim`) e o estado `mb`/`mt` sairam do `reachMod`; ficaram o hook, o claim `ChangeOwner(tg, "Tackle")` e o `firetouchinterest`. Texto abaixo e historico.
 
 O Reach nao conseguia agir quando um rival chutava ou roubava a bola. Tres causas no motor antigo: o `pick` desistia do alvo se existisse `ReactDecline` na bola ou se `now - lost < 0.4`; o claim so chamava `ChangeOwner` com `Owner == nil` (bola de rival nunca entrava); e escrever fisica local nao move a bola sem posse de rede.
 
@@ -341,6 +343,16 @@ Validado ao vivo no lobby (exec do `wyse_tcs.lua`, 0 `warn`):
 - Visualizer desligado e tudo desligado: 0 parts na camera, 0 checkboxes ligados, `TCS.active=true`.
 
 Nao validado: aparencia renderizada do contorno (so os atributos do `SelectionBox` foram lidos; sem screenshot).
+
+## Ima (vector magnet) removido (v1.2.23)
+
+O alcance dos pes por ima atrapalhava (puxava a bola chutada pelo rival para voce e disparava `React`): saiu inteiro do motor.
+
+Removido de `build/tcs_engine.txt` (bloco `rch`, vira `reachMod` no build): funcoes `kickbv`, `mlim`, `mhot`, `magnet`; variaveis `mb`, `mt`, `lrx`; o remote `rx` (`React`); o ramo `elseif ron and (kickbv(tg) or mhot(now, tg, own)) then magnet(...)` do `rch.step`; e o `pick` perdeu o `hot`/3x (o alcance e so `md.r.sz` / `md.b.sz`), com a assinatura virando `pick(b)`.
+
+Ficou igual: hook `__index`/`__namecall` (Position e `GetPartBoundsInBox`), `firetouchinterest` nos membros a cada 0,03 s, claim `ChangeOwner(tg, "Tackle")` com throttle de 0,1 s quando a bola e sem dono ou de outro jogador, pausa de 0,6 s quando o chute e seu, `Reach`/`Reach Ball`/`Infinite Reach` com os mesmos tamanhos e visualizadores. A descricao do card Reach no menu foi atualizada.
+
+Build: 350.437 bytes, sha256 `5de55df92e0db26d` (4 copias).
 
 ## Angulo do meu lado, sem bolinha e otimizacao (v1.2.22)
 
@@ -460,11 +472,11 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 |---|---|---|
 | `dist/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
 | `dist/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
-| `dist/wyse_tcs.lua` | 352803 | `7bb46d6c7945f520` |
+| `dist/wyse_tcs.lua` | 350437 | `5de55df92e0db26d` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
 | `build/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
 | `build/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
-| `build/wyse_tcs.lua` | 352803 | `7bb46d6c7945f520` |
+| `build/wyse_tcs.lua` | 350437 | `5de55df92e0db26d` |
 | `build/script mps.txt` | 344802 | `4e874efa8ecce92a` |
-| `build/tcs_engine.txt` | 79202 | `1bb8f296c0966c96` |
+| `build/tcs_engine.txt` | 76931 | `531543e54bc17e9e` |
 | `loader.luau` | 9229 | gerado por `build/make_loader.py` |

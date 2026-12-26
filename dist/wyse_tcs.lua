@@ -3282,14 +3282,13 @@ do
 end
 local reachMod = {}
 do
-	local run, co, cv, rx, sp, sv = coroutine.running, rep:FindFirstChild("ChangeOwner"), rep:FindFirstChild("ChangeValue"), rep:FindFirstChild("React"), {}, {}
+	local run, co, cv, sp, sv = coroutine.running, rep:FindFirstChild("ChangeOwner"), rep:FindFirstChild("ChangeValue"), {}, {}
 	local real, wr = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 	local oi, onc, orb, orb2, cb
 	local tg, lb
-	local last, kick, snd, clm, lrx = 0, 0, 0, 0, 0
+	local last, kick, snd, clm = 0, 0, 0, 0
 	local lt, lr = 0, 0
 	local tchk, tuse = 0, false
-	local mb, mt = nil, 0
 	local function hk(on)
 		if on == (oi ~= nil) then return end
 		if not on then
@@ -3365,62 +3364,18 @@ do
 		end
 		return best
 	end
-	-- BodyVelocity de chute de outro jogador (o jogo nomeia a BV com o nome de quem chutou)
-	local kcv, kct = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
-	local function kickbv(b)
-		local now = os.clock()
-		if kct[b] and now - kct[b] < 0.05 then return kcv[b] end
-		local v
-		for _, c in b:GetChildren() do
-			if c:IsA("BodyVelocity") and c.Name ~= lp.Name and c.Velocity.Magnitude >= 20 then v = c break end
-		end
-		kcv[b], kct[b] = v, now
-		return v
-	end
-	-- o ima trabalha no alcance de 3x o Reach Size, com piso de 30 studs
-	local function mlim(sz)
-		return math.max(sz * 3, 30)
-	end
-	-- bola "quente": chutada por outro jogador (BV dele), em voo com posse rival, ou presa no ima
-	local function mhot(now, b, own)
-		if kickbv(b) then return true end
-		local s = (b.AssemblyLinearVelocity * flat).Magnitude
-		if own ~= lp and s >= 18 then return true end
-		return mb == b and now < mt and s >= 8
-	end
-	local function pick(now, b)
+	local function pick(b)
 		if lb then b = lb end
 		if not b or held() then return end
 		if cfg.r.inf then return b end
 		-- Reach e Reach Ball ligados juntos: precisa caber nos dois limites (membro-bola e corpo-bola)
 		local g = gap(b)
 		local far = not (cfg.r.on or cfg.b.on)
-		local hot = mhot(now, b, owner(b))
-		if cfg.r.on and cfg.r.sz and (b.Position - hrp.Position).Magnitude > (hot and mlim(cfg.r.sz) or cfg.r.sz) then far = true end
-		if cfg.b.on and cfg.b.sz and g > (hot and mlim(cfg.b.sz) or cfg.b.sz) then far = true end
+		if cfg.r.on and cfg.r.sz and (b.Position - hrp.Position).Magnitude > cfg.r.sz then far = true end
+		if cfg.b.on and cfg.b.sz and g > cfg.b.sz then far = true end
 		if lb and g <= lr then far = false end
-		if far and mb == b then mb, mt = nil, 0 end
 		if far or g <= 2 then return end
 		return b
-	end
-	-- vector magnet: adota a BV do chutador, reescreve a velocidade para os pes do jogador e pede a posse
-	local function magnet(now, b, own)
-		local rk = kickbv(b)
-		if own ~= lp or rk then mb, mt = b, now + 0.7 end
-		local off = hrp.Position - Vector3.new(0, 1.6, 0) - b.Position
-		local d = off.Magnitude
-		if d < 1 then return end
-		local want = off.Unit * math.clamp(math.max(rk and rk.Velocity.Magnitude or 0, d / 0.2), 25, 95)
-		if rk then
-			rk.MaxForce = Vector3.new(10000000, 10000000, 10000000)
-			rk.Velocity = want
-		end
-		if isnetworkowner and isnetworkowner(b) then b.AssemblyLinearVelocity = want end
-		if own == lp or now - lrx < 0.1 then return end
-		lrx, clm = now, now
-		if co then pcall(function() co:FireServer(b, "Tackle") end) end
-		if cv then pcall(function() cv:FireServer(b) end) end
-		if rx then pcall(function() rx:FireServer(b, Vector3.new(15000000, 15000000, 15000000), want) end) end
 	end
 	-- um visualizador por modo: Reach (centrado no corpo) e Reach Ball (centrado na bola) podem aparecer juntos
 	local ppos = setmetatable({}, { __mode = "k" })
@@ -3455,8 +3410,7 @@ do
 	function reachMod.update(now, b)
 		if orb then draw(b) end
 		if lb and (now > lt or not lb.Parent or held()) then lb = nil end
-		if mb and (now > mt or not mb.Parent or held()) then mb, mt = nil, 0 end
-		tg = (cfg.r.on or cfg.r.inf or cfg.b.on or lb) and pick(now, b) or nil
+		tg = (cfg.r.on or cfg.r.inf or cfg.b.on or lb) and pick(b) or nil
 		if not tg then return hk(false) end
 		local ron = cfg.r.on or cfg.r.inf or cfg.b.on
 		local own = owner(tg)
@@ -3464,9 +3418,6 @@ do
 		local mine = bv ~= nil and bv:IsA("BodyVelocity") and bv.Velocity.Magnitude >= 45
 		if mine then
 			kick = now
-			if mb == tg then mb, mt = nil, 0 end
-		elseif ron and (kickbv(tg) or mhot(now, tg, own)) then
-			magnet(now, tg, own)
 		elseif (own == nil or (ron and own ~= lp)) and co and now - clm > 0.1 then
 			clm = now
 			pcall(function() co:FireServer(tg, "Tackle") end)
@@ -3488,7 +3439,7 @@ do
 		end
 	end
 	function reachMod.stop()
-		tg, lb, mb, mt = nil, nil, nil, 0
+		tg, lb = nil, nil
 		hk(false)
 		crv(false)
 	end
@@ -5603,7 +5554,7 @@ end
 		local tabBola = win:Tab("Bola", "volleyball")
 
 		local reachCtrl, infCtrl, ballReachCtrl
-		local reachCard = tabBola:Card("Reach", "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s. Pode ligar junto com o Reach Ball (os dois limites valem junto). Bola chutada por outro jogador (BodyVelocity de outro nome ou em voo): ima (vector magnet) adota a BV, puxa a bola para os pes e pede posse com ChangeOwner/React, em alcance de 3x o Reach Size (minimo 30)", { side = "left" })
+		local reachCard = tabBola:Card("Reach", "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s. Pode ligar junto com o Reach Ball (os dois limites valem junto). Bola sem dono ou de outro jogador: pede posse com ChangeOwner(Tackle) a cada 0.1 s; a bola chutada por outro jogador nao e mais puxada (ima removido na v1.2.23)", { side = "left" })
 		reachCtrl = track("reach", reachCard:Checkbox("Reach", {
 			default = false,
 			callback = function(v)

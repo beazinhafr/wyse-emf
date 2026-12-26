@@ -236,7 +236,7 @@ UI = r'''
 \t\tlocal tabBola = win:Tab("Bola", "volleyball")
 
 \t\tlocal reachCtrl, infCtrl, ballReachCtrl
-\t\tlocal reachCard = tabBola:Card("Reach", "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s. Pode ligar junto com o Reach Ball (os dois limites valem junto). Bola chutada por outro jogador (BodyVelocity de outro nome ou em voo): ima (vector magnet) adota a BV, puxa a bola para os pes e pede posse com ChangeOwner/React, em alcance de 3x o Reach Size (minimo 30)", { side = "left" })
+\t\tlocal reachCard = tabBola:Card("Reach", "Alcanca a bola: hook em Position + GetPartBoundsInBox e firetouchinterest nos membros a cada 0.03 s. Pode ligar junto com o Reach Ball (os dois limites valem junto). Bola sem dono ou de outro jogador: pede posse com ChangeOwner(Tackle) a cada 0.1 s; a bola chutada por outro jogador nao e mais puxada (ima removido na v1.2.23)", { side = "left" })
 \t\treachCtrl = track("reach", reachCard:Checkbox("Reach", {
 \t\t\tdefault = false,
 \t\t\tcallback = function(v)

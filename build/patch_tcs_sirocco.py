@@ -967,12 +967,17 @@ UI = r'''
 \t\t\tend,
 \t\t}))
 \t\tpassCard:Keybind("Silent Aim Pass Key", { default = nil, mode = "Toggle", sync = passCtrl })
-\t\tlocal aimCard = tabAim:Card("Silent Aim", "Curva a bola em voo para o alvo salvo; Set Target marca o ponto no centro da camera", { side = "left" })
+\t\tlocal aimCard = tabAim:Card("Silent Aim", "Curva a bola em voo para o alvo salvo; Set Target marca o ponto no centro da camera. O angler (AngleBarValue 27 com R/T, 13 normal) sempre entra junto com o Silent Aim", { side = "left" })
 \t\tlocal aimCtrl = track("aim", aimCard:Checkbox("Silent Aim", {
 \t\t\tdefault = false,
 \t\t\tcallback = function(v)
 \t\t\t\txsflg("aim", v)
 \t\t\t\tif v then aim.save(true) end
+\t\t\t\tlocal ac = refs.aimAngler
+\t\t\t\tif ac and ac:Get() ~= v then
+\t\t\t\t\tac:Set(v, true)
+\t\t\t\t\txsflg("perfectangler", v)
+\t\t\t\tend
 \t\t\tend,
 \t\t}))
 \t\taimCard:Keybind("Silent Aim Key", { default = nil, mode = "Toggle", sync = aimCtrl })
@@ -989,7 +994,7 @@ UI = r'''
 \t\t\tdefault = false,
 \t\t\tcallback = function(v) xsflg("arrows", v) end,
 \t\t}))
-\t\ttrack("aimAngler", aimCard:Checkbox("Perfect angler bar", {
+\t\ttrack("aimAngler", aimCard:Checkbox("Perfect angler bar (auto no Silent Aim)", {
 \t\t\tdefault = false,
 \t\t\tcallback = function(v) xsflg("perfectangler", v) end,
 \t\t}))

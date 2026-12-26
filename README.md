@@ -4,7 +4,7 @@ Duas builds saem do menu **Wyse** (`build/script mps.txt`) e a do TCS e standalo
 
 - `dist/wyse_emf.lua` — build do **[EMF] Futsal** (`GameId 10774027564` / `PlaceId 121477099199072`): Wyse + aba **EMF Futsal** (chute teleguiado até o gol, tipo míssil). Sem o HUB CBM (403.121 bytes)
 - `dist/wyse_cbm.lua` — build do **[CBM] HUB** (`GameId 5449948450`): Wyse + HUB CBM + Char Skin/lista PRS. Sem a aba EMF (363.150 bytes)
-- `dist/wyse_tcs.lua` ? build do **TCS** (`GameId 4743794878` / `PlaceId 17028263624`): script **standalone** na UI nativa do **Sirocco** (sem Wyse base, sem aba) com o motor TCS: abas Bola (Reach, Reach Ball, Shield, Ball ESP, Ball Trail, Ball Predict), Auto (Auto Tackle, Auto Domain, Auto Leg, Auto Follow, Hambolo), GK, Silent Aim (Silent Aim Pass, Silent Aim, Teleguiado), Skin (Char Skin, Lista PRS) e Misc, mais Configs e Settings (346.796 bytes)
+- `dist/wyse_tcs.lua` ? build do **TCS** (`GameId 4743794878` / `PlaceId 17028263624`): script **standalone** na UI nativa do **Sirocco** (sem Wyse base, sem aba) com o motor TCS: abas Bola (Reach, Reach Ball, Shield, Ball ESP, Ball Trail, Ball Predict), Auto (Auto Tackle, Auto Domain, Auto Leg, Auto Follow, Hambolo), GK, Silent Aim (Silent Aim Pass, Silent Aim, Teleguiado), Skin (Char Skin, Lista PRS) e Misc, mais Configs e Settings (350.743 bytes)
 - `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 24.001 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → build local do Workspace; escolhe o `dist/` pelo `GameId`/`PlaceId`; 9.229 bytes)
 
@@ -207,7 +207,7 @@ UI: `Sirocco.new({ name = "tcs", accentFrom = 4, menuKey = Enum.KeyCode.Insert, 
 | GK | GK Catch | Auto Catch (+ keybind), Catch Range (3-45, padrao 7) | goleiro: `ToolManagement.CatchTheBall()` + `firetouchinterest` |
 | GK | GK Dive | Auto Dive (+ keybind), Auto dive legitclick (+ keybind) | mergulho por `firesignal` nos botoes GK de `PlayerGui.Start.ImageLabel` ou clique em `GKFrame` |
 | Silent Aim | Silent Aim Pass | Silent Aim Pass (+ keybind) | corrige a direcao do passe (mover `BodyVelocity` com nome do player, >= 40 studs/s) para o aliado mais aberto |
-| Silent Aim | Silent Aim | Silent Aim (+ keybind), Mode (Legit/Blatant), Curve Strength (1-5, padrao 2,5), Set Target (camera center), Arrows (move target), Perfect angler bar | curva a bola em voo para o alvo salvo; ao ligar chamado `curveAim.lockTarget(true)`; Set Target marca o ponto no centro da camera e avisa pelo Notify do Sirocco; Arrows mostra o painel de ajuste nas setas; Perfect angler trava `AngleBarValue` em 27 (R) / 13 (normal) |
+| Silent Aim | Silent Aim | Silent Aim (+ keybind), Mode (Legit/Blatant), Curve Strength (1-5, padrao 2,5), Set Target (camera center), Arrows (move target), Perfect angler bar | curva a bola em voo para o alvo salvo; ao ligar chamado `curveAim.lockTarget(true)`; Set Target marca o ponto no centro da camera e avisa pelo Notify do Sirocco; Arrows mostra o painel de ajuste nas setas; Perfect angler trava `AngleBarValue` em 27 (R) / 13 (normal) e, desde a v1.2.21, liga e desliga junto com o Silent Aim (o checkbox acompanha; continua podendo ser marcado sozinho) |
 | Silent Aim | Teleguiado | Teleguiado (+ keybind), Trajectory (Normal / Slingshot / Boomerang / Helice / Zigue-zague / Pulos), Goal (Auto / Gol -Z / Gol +Z), Corner (Auto / Poste esquerdo / Poste direito / Centro), Aim Y (1-11, padrao 5), Power (0,5-3x, padrao 1), Max Speed (60-600, padrao 200), Curve (0-40), Curve Right, Arc (0-40), Hold (silent), Hold Time (0-12 s, padrao 5), Only Shoot (tool Shoot), Verbose | chute guiado: detecta a `BodyVelocity` do chute (nome = `lp.Name`, >= 45 studs/s) em qualquer bola `isBall`, adota essa mesma BV (`MaxForce` 1e6, `P` 4000) e reescreve a velocidade todo Heartbeat para a bola seguir uma curva ate um ponto dentro do gol do mapa ativo; ver secao "Teleguiado e Skin no TCS (v1.2.14)" |
 | Skin | Char Skin | Nome do jogador (username / display / ID), preview 3D (Viewport), Atualizar preview, Aplicar Skin, Restaurar minha skin, Manter ao renascer | copia a aparencia de outro jogador no SEU personagem (visual local): troca corpo (cabeca headless, pacotes), acessorios, roupas, rosto e cores; R15 via `AddAccessory`, R6 por solda manual; `Manter ao renascer` reaplica no `CharacterAdded` (wait 1.5 s); preview gira o rig no ViewportFrame, com snap dos welds para o cabelo nao sair da cabeca |
 | Skin | Lista PRS | classe (Todas / X..D / Sem classe), posicao (Todas / GK / DEF / MID / FWD / Sem pos), buscar nome, jogador (12 por pagina), pagina anterior, proxima pagina, label da pagina | jogadores da season 17 (1060); escolher um preenche o campo do nome e dispara o preview do Char Skin; filtros mutam a tabela `items` do dropdown e forcam refresh (`index = 0` + `Set(1)` com suppress); wrapper no `Set` do dropdown libera clicar de novo no item ja marcado |
@@ -342,6 +342,23 @@ Validado ao vivo no lobby (exec do `wyse_tcs.lua`, 0 `warn`):
 
 Nao validado: aparencia renderizada do contorno (so os atributos do `SelectionBox` foram lidos; sem screenshot).
 
+## Angler automatico no Silent Aim (v1.2.21)
+
+O angler (o "Perfect angler bar", que trava `AngleBarValue` em 27 com `R`/`T` segurado e 13 no chute normal) agora entra junto com o Silent Aim, sem precisar marcar o checkbox:
+
+- motor (`build/tcs_engine.txt`, `xync`): `ang.set(xcfg.perfectangler or xcfg.aim)` - com o Silent Aim ligado o angler roda sempre;
+- UI (`build/patch_tcs_sirocco.py`, card Silent Aim): o checkbox do Silent Aim tica/destica o "Perfect angler bar (auto no Silent Aim)" junto (`ac:Set(v, true)` + `xsflg("perfectangler", v)`), entao o estado fica visivel e o checkbox sozinho continua funcionando com o Silent Aim desligado;
+- teleguiado nao mudou.
+
+Validado ao vivo no lobby (exec do `wyse_tcs.lua`, 0 `warn`; `AngleBarValue` do jogo = 28 no lobby):
+
+- Silent Aim ON: `aim.curveAim=true`, `aim.perfectangler=true`, checkbox do angler `true`, `AngleBarValue=13`, `AngleBar=true`;
+- Silent Aim OFF: `curveAim=false`, `perfectangler=false`, checkbox `false`, `AngleBarValue` volta a 28;
+- angler marcado sozinho (sem Silent Aim): `AngleBarValue=13`; ligar e desligar o Silent Aim em cima dele desliga os dois;
+- fim: 89 flags, 0 checkboxes ligados, 0 parts na camera, `TCS.active=true`, UI igual (`accent=#f6c06a`, `opacity=72`, `blur=4`, `conns=4`).
+
+Nao validado: efeito do angler num chute real (a leitura foi do `AngleBarValue`/`AngleBar` replicados e dos campos do `aim`).
+
 ## Rebuild
 
 Dentro de `build/` (os patchers leem e escrevem na própria pasta):
@@ -403,11 +420,11 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 |---|---|---|
 | `dist/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
 | `dist/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
-| `dist/wyse_tcs.lua` | 350409 | `a850b949ac165cfa` |
+| `dist/wyse_tcs.lua` | 350743 | `a0f22d14e78faa24` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
 | `build/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
 | `build/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
-| `build/wyse_tcs.lua` | 350409 | `a850b949ac165cfa` |
+| `build/wyse_tcs.lua` | 350743 | `a0f22d14e78faa24` |
 | `build/script mps.txt` | 344700 | `9ab75e2c0cccbd6d` |
-| `build/tcs_engine.txt` | 77624 | `5328e79af15cfa70` |
+| `build/tcs_engine.txt` | 77712 | `285b15b8a9bec340` |
 | `loader.luau` | 9229 | gerado por `build/make_loader.py` |

@@ -2129,7 +2129,8 @@ xync = function()
 	end
 	if not xcfg.aim then aim.clear() end
 	aui.set(xcfg.arrows)
-	ang.set(xcfg.perfectangler)
+	-- angler automatico junto com o Silent Aim: nao precisa marcar o checkbox
+	ang.set(xcfg.perfectangler or xcfg.aim)
 end
 local function xsflg(k, v)
 	if xcfg[k] == v then return end

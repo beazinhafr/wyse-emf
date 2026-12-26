@@ -296,10 +296,16 @@ end
 
 local function ensureAnimLoop()
     if Anim.conn then return end
+    local list = {}
     Anim.conn = RunService.RenderStepped:Connect(function(dt)
-        local list = {}
-        for a in pairs(Anim.active) do list[#list + 1] = a end
-        for _, a in ipairs(list) do
+        local n = 0
+        for a in pairs(Anim.active) do
+            n = n + 1
+            list[n] = a
+        end
+        for i = 1, n do
+            local a = list[i]
+            list[i] = nil
             if Anim.active[a] then a:step(dt) end
         end
     end)
@@ -2578,7 +2584,7 @@ function Card:Viewport(o)
         cam.CFrame = CFrame.lookAt(eye, c)
     end
     win.conns[#win.conns + 1] = RunService.RenderStepped:Connect(function(dt)
-        if win.open and row.Visible then pcall(ctrl.Step, ctrl, dt) end
+        if win.open and row.Visible and ctrl.model then ctrl:Step(dt) end
     end)
     return ctrl
 end
@@ -3182,6 +3188,7 @@ local cfg = {
 }
 local conns, armConns, limbs, ballSet = {}, {}, {}, {}
 local chr, hrp, hum, head, ico
+local hands = false
 local closestBall, isBall, sync
 local bag, tm, held, owner
 local press, start, keeper, jumping
@@ -3231,21 +3238,27 @@ do
 	end
 end
 do
-	local tmm, tml
+	local tmm, tml, tmt = nil, nil, 0
 	bag = function() return lp:FindFirstChildOfClass("Backpack") end
 	tm = function()
+		if tmm and tmm.Parent then return tml end
+		local now = os.clock()
+		if now < tmt then return tml end
+		tmt = now + 0.25
 		local bp = bag()
 		local m = bp and bp:FindFirstChild("ToolManagement")
 		if m ~= tmm then tmm, tml = m, m and require(m) end
 		return tml
 	end
-	held = function()
-		local ra = chr and chr:FindFirstChild("Right Arm")
-		return ra ~= nil and ra:FindFirstChild("handsOn") ~= nil
-	end
+	held = function() return hands end
+	local ocv, oct = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 	owner = function(b)
+		local now = os.clock()
+		if oct[b] and now - oct[b] < 0.1 then return ocv[b] end
 		local o = b:FindFirstChild("Owner")
-		return o and o.Value
+		local v = o and o.Value
+		ocv[b], oct[b] = v, now
+		return v
 	end
 	start = function()
 		local st = lp.PlayerGui:FindFirstChild("Start")
@@ -3275,6 +3288,7 @@ do
 	local tg, lb
 	local last, kick, snd, clm, lrx = 0, 0, 0, 0, 0
 	local lt, lr = 0, 0
+	local tchk, tuse = 0, false
 	local mb, mt = nil, 0
 	local function hk(on)
 		if on == (oi ~= nil) then return end
@@ -3352,10 +3366,16 @@ do
 		return best
 	end
 	-- BodyVelocity de chute de outro jogador (o jogo nomeia a BV com o nome de quem chutou)
+	local kcv, kct = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 	local function kickbv(b)
+		local now = os.clock()
+		if kct[b] and now - kct[b] < 0.05 then return kcv[b] end
+		local v
 		for _, c in b:GetChildren() do
-			if c:IsA("BodyVelocity") and c.Name ~= lp.Name and c.Velocity.Magnitude >= 20 then return c end
+			if c:IsA("BodyVelocity") and c.Name ~= lp.Name and c.Velocity.Magnitude >= 20 then v = c break end
 		end
+		kcv[b], kct[b] = v, now
+		return v
 	end
 	-- o ima trabalha no alcance de 3x o Reach Size, com piso de 30 studs
 	local function mlim(sz)
@@ -3403,6 +3423,7 @@ do
 		if rx then pcall(function() rx:FireServer(b, Vector3.new(15000000, 15000000, 15000000), want) end) end
 	end
 	-- um visualizador por modo: Reach (centrado no corpo) e Reach Ball (centrado na bola) podem aparecer juntos
+	local ppos = setmetatable({}, { __mode = "k" })
 	local function paint(p, m, at)
 		if not (p and at and m.vis and m.sz) or m.a >= 1 then
 			if p and p.Parent then p.Parent = nil end
@@ -3416,7 +3437,11 @@ do
 			local o = p:FindFirstChildOfClass("SelectionBox")
 			if o then o.Color3 = m.c end
 		end
-		p.CFrame = CFrame.new(at.Position)
+		local pos = at.Position
+		if ppos[p] ~= pos then
+			ppos[p] = pos
+			p.CFrame = CFrame.new(pos)
+		end
 		if not p.Parent then p.Parent = ws.CurrentCamera end
 	end
 	local function draw(b)
@@ -3447,8 +3472,13 @@ do
 			pcall(function() co:FireServer(tg, "Tackle") end)
 		end
 		local t = tm()
-		if not (t and t.GetUsing()) then return hk(false) end
-		if bag() ~= cb then crv(true) end
+		if not t then return hk(false) end
+		if now - tchk >= 0.05 then
+			tchk = now
+			tuse = t.GetUsing() and true or false
+			if tuse and bag() ~= cb then crv(true) end
+		end
+		if not tuse then return hk(false) end
 		hk(true)
 		if now - last < 0.03 or now - kick < 0.6 then return end
 		last = now
@@ -3556,6 +3586,14 @@ do
 		if not (alo and blo) then return end
 		local mid = (pa + pb) / 2
 		list, done = { mouth(alo, ahi, mid, skip), mouth(blo, bhi, mid, skip) }, true
+	end
+	function goalGeom.both()
+		local now = os.clock()
+		if now - at > 2 then
+			at = now
+			if not done or cmap() ~= map then build() end
+		end
+		return list
 	end
 	function goalGeom.pick(pos)
 		local now = os.clock()
@@ -4875,7 +4913,7 @@ do
 		local n, _, _, px, py, pz = keeperMod.solvePath(b, now, floor, nil, 150)
 		local c = 1
 		pts[1] = b.Position
-		for i = 2, n, 2 do
+		for i = 2, n, 4 do
 			local p = Vector3.new(px[i], py[i], pz[i])
 			local w = ws:Raycast(pts[c], p - pts[c], rp)
 			c += 1
@@ -4939,13 +4977,18 @@ do
 		ws:BulkMoveTo(bulkp, bulkc, Enum.BulkMoveMode.FireCFrameChanged)
 		sig.size, sig.col, sig.n, sig.dirty = size, col, n, false
 	end
+	local ldr = 0
 	local function frame()
 		local b, now = closestBall(), os.clock()
 		local v = b and b.AssemblyLinearVelocity
 		if not v or v.Magnitude < 3 or held() then return hide() end
-		if now - at >= 0.1 or (v - lv).Magnitude > 8 then at, lv, last = now, v, trace(b, now) end
+		-- em voo a velocidade muda todo frame; cada trace faz dezenas de raycasts, entao
+		-- o retrace espera 0.05 s e o desenho roda a ~30 Hz
+		if now - at >= 0.1 or (now - at >= 0.05 and (v - lv).Magnitude > 8) then at, lv, last = now, v, trace(b, now) end
 		local first = math.max(1, math.min(1 + math.floor((now - at) * 30), last - 1))
 		pts[first] = b.Position
+		if now - ldr < 0.03 then return end
+		ldr = now
 		draw(first, last)
 	end
 	function predictMod.refresh()
@@ -4962,7 +5005,7 @@ do
 		end
 	end
 end
-local aimCfg, aimHooks, aimRefresh, aimTicker = { curveAim = false, aimpower = 2.5, aimmode = "Legit", arrows = false, perfectangler = false }, {}, nil, nil
+local aimCfg, aimHooks, aimRefresh, aimTicker = { curveAim = false, aimpower = 2.5, aimmode = "Legit", arrows = false, perfectangler = false, autocorner = false }, {}, nil, nil
 local function setAimOpt(k, v)
 	aimCfg[k] = v
 end
@@ -5110,20 +5153,26 @@ if lp.Character then task.spawn(xbndC, lp.Character) end
 conns[#conns + 1] = lp.CharacterAdded:Connect(xbndC)
 local curveAim = {}
 do
-	local tgt, mk, bl, lbv, kat
+	local tgt, bl, lbv, kat
 	local rays = RaycastParams.new()
 	rays.FilterType, rays.RespectCanCollide = Enum.RaycastFilterType.Exclude, true
-	local function put(pos)
-		tgt = pos
-		local cam = ws.CurrentCamera
-		if not mk or not mk.Parent then
-			mk = Instance.new("Part")
-			mk.Shape, mk.Size, mk.Material = Enum.PartType.Ball, Vector3.one * 2, Enum.Material.Neon
-			mk.Color, mk.Transparency = Color3.fromRGB(160, 160, 160), 0.3
-			mk.Anchored, mk.CanCollide, mk.CanTouch, mk.CanQuery, mk.CastShadow = true, false, false, false, false
-			mk.Parent = cam
+	local function put(pos) tgt = pos end
+	-- canto do gol que eu ataco (o mais longe) no lado em que eu estou: o lado sai
+	-- do produto escalar da minha posicao com goal.r, a meia-largura de goalGeom.both()
+	local function myCorner()
+		local s = hrp and goalGeom.both()
+		if not (s and #s == 2) then return end
+		local p = hrp.Position
+		local g, far = s[1], -1
+		for _, q in ipairs(s) do
+			local d = (q.c - p).Magnitude
+			if d > far then far, g = d, q end
 		end
-		mk.Position = tgt + Vector3.new(0, 1, 0)
+		local inset = math.min(2.2, g.hw * 0.5)
+		local side = (p - g.c):Dot(g.r) >= 0 and 1 or -1
+		local c = g.c + g.r * (side * (g.hw - inset))
+		local y = g.floor + math.max(1, (g.top - g.floor) * 0.55)
+		return Vector3.new(c.X, y, c.Z)
 	end
 	function curveAim.lockTarget(sl)
 		local cam = ws.CurrentCamera
@@ -5142,9 +5191,9 @@ do
 	end
 	function curveAim.dropTarget()
 		tgt, bl = nil, nil
-		if mk then mk:Destroy(); mk = nil end
 	end
 	function curveAim.update(now, b, dt)
+		if aimCfg.autocorner then tgt = myCorner() end
 		if not tgt then return end
 		local bv = b and b:FindFirstChild(lp.Name)
 		if bv and bv ~= lbv and bv:IsA("BodyVelocity") and bv.Velocity.Magnitude >= 45 then lbv, bl, kat = bv, b, now end
@@ -5210,7 +5259,7 @@ local anglerBar = {}
 do
 	local en, tote, act = false, { [Enum.KeyCode.R] = true, [Enum.KeyCode.T] = true }, {}
 	local aV, aB, vC, bV, nv, nb, cn = nil, nil, nil, nil, 0, 0
-	local function tgt() for k in tote do if act[k] then return 27 end end; return 13 end
+	local function tgt() return (act[Enum.KeyCode.R] or act[Enum.KeyCode.T]) and 27 or 13 end
 	local function sv(o, v) if o and o.Parent and o.Value ~= v then pcall(function() o.Value = v end) end end
 	local function bv(v)
 		if bV == v and vC then return end
@@ -5336,7 +5385,7 @@ do
 	local function bind(c)
 		c = c or lp.Character
 		if not c then return end
-		chr, hrp, hum, head = c, nil, nil, nil
+		chr, hrp, hum, head, hands = c, nil, nil, nil, false
 		table.clear(limbs)
 		for _, x in armConns do x:Disconnect() end
 		table.clear(armConns)
@@ -5352,8 +5401,9 @@ do
 		avatarMod.attach()
 		local ra = c:FindFirstChild("Right Arm")
 		if not ra then return end
-		armConns[1] = ra.ChildAdded:Connect(function(o) if o.Name == "handsOn" and (cfg.g.dive or cfg.g.legitdive or cfg.g.catch) then keeperMod.onCatch() end end)
-		armConns[2] = ra.ChildRemoved:Connect(function(o) if o.Name == "handsOn" then keeperMod.release() end end)
+		hands = ra:FindFirstChild("handsOn") ~= nil
+		armConns[1] = ra.ChildAdded:Connect(function(o) if o.Name == "handsOn" then hands = true; if cfg.g.dive or cfg.g.legitdive or cfg.g.catch then keeperMod.onCatch() end end end)
+		armConns[2] = ra.ChildRemoved:Connect(function(o) if o.Name == "handsOn" then hands = false; keeperMod.release() end end)
 	end
 	if lp.Character then task.spawn(bind, lp.Character) end
 	conns[#conns + 1] = lp.CharacterAdded:Connect(bind)
@@ -5390,12 +5440,13 @@ end
 		-- o jogo destroi Attachment filho da bola; o Trail fica num Part-ancora nosso (pasta da camera) que segue a bola
 		local trl = { on = false, color = Color3.new(1, 1, 1), life = 0.5, items = {}, folder = nil }
 		local visCon
+		local liveList = {}
 		local function ballList()
-			local out = {}
+			table.clear(liveList)
 			for b in ballSet do
-				if b.Parent and isBall(b) then out[#out + 1] = b end
+				if b.Parent and isBall(b) then liveList[#liveList + 1] = b end
 			end
-			return out
+			return liveList
 		end
 		local function trlFolder()
 			local cam = ws.CurrentCamera
@@ -5483,9 +5534,11 @@ end
 				end)
 			end
 		end
+		local espLive, trlLive = {}, {}
 		local function visStep()
 			if esp.on then
-				local live = {}
+				local live = espLive
+				table.clear(live)
 				for _, b in ipairs(ballList()) do
 					live[b] = true
 					if not esp.items[b] then espAdd(b) end
@@ -5511,7 +5564,8 @@ end
 				end
 			end
 			if trl.on then
-				local live = {}
+				local live = trlLive
+				table.clear(live)
 				for _, b in ipairs(ballList()) do
 					live[b] = true
 					trailAdd(b)
@@ -6314,6 +6368,10 @@ end
 		track("aimAngler", aimCard:Checkbox("Perfect angler bar (auto no Silent Aim)", {
 			default = false,
 			callback = function(v) setAimFlag("perfectangler", v) end,
+		}))
+		track("aimCorner", aimCard:Checkbox("Bola no angulo do meu lado (auto, sem bolinha)", {
+			default = false,
+			callback = function(v) setAimFlag("autocorner", v) end,
 		}))
 
 		local guideCard = tabAim:Card("Teleguiado", "Chute guiado: quando voce chuta (BodyVelocity com o seu nome, >= 45 studs/s), a bola voa ate o canto do gol escolhido", { side = "right" })
@@ -7494,7 +7552,7 @@ end
 			cfg.g.dive, cfg.g.catch, cfg.g.legitdive = false, false, false
 			hamboloCfg.HamboloEnabled, hamboloCfg.AutoJump, hamboloCfg.AutoDomain = false, false, false
 			hamboloUntil = 0
-			aimCfg.curveAim, aimCfg.arrows, aimCfg.perfectangler = false, false, false
+			aimCfg.curveAim, aimCfg.arrows, aimCfg.perfectangler, aimCfg.autocorner = false, false, false, false
 			aimRefresh()
 			esp.on, trl.on = false, false
 			visSync()
@@ -7565,6 +7623,7 @@ end
 			do local _, am = refs.aimMode:Get() if am then aimCfg.aimmode = am end end
 			aimCfg.aimpower = refs.aimPower:Get()
 			aimCfg.arrows, aimCfg.perfectangler = refs.aimArrows:Get(), refs.aimAngler:Get()
+			aimCfg.autocorner = refs.aimCorner:Get() and true or false
 			cfg.p.on = refs.platform:Get()
 			do local _, pv = refs.platformPick:Get() if pv then cfg.p.v = pv end end
 			cfg.a.on, cfg.a.n = refs.avatar:Get(), refs.avatarName:Get()

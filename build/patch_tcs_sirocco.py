@@ -27,7 +27,7 @@ DST = ROOT / "wyse_tcs.lua"
 DIST = ROOT.parent / "dist" / "wyse_tcs.lua"
 
 SIROCCO_FIRST = 2
-SIROCCO_LAST = 3145
+SIROCCO_LAST = 3151
 
 HEADER = """-- TCS standalone - UI nativa Sirocco + motor TCS (Luau)
 -- Jogo: GameId 4743794878 / PlaceId 17028263624 (Servidor Privado / guigoals).
@@ -73,12 +73,13 @@ UI = r'''
 \t\t-- o jogo destroi Attachment filho da bola; o Trail fica num Part-ancora nosso (pasta da camera) que segue a bola
 \t\tlocal trl = { on = false, color = Color3.new(1, 1, 1), life = 0.5, items = {}, folder = nil }
 \t\tlocal visCon
+\t\tlocal liveList = {}
 \t\tlocal function ballList()
-\t\t\tlocal out = {}
+\t\t\ttable.clear(liveList)
 \t\t\tfor b in bls do
-\t\t\t\tif b.Parent and isb(b) then out[#out + 1] = b end
+\t\t\t\tif b.Parent and isb(b) then liveList[#liveList + 1] = b end
 \t\t\tend
-\t\t\treturn out
+\t\t\treturn liveList
 \t\tend
 \t\tlocal function trlFolder()
 \t\t\tlocal cam = ws.CurrentCamera
@@ -166,9 +167,11 @@ UI = r'''
 \t\t\t\tend)
 \t\t\tend
 \t\tend
+\t\tlocal espLive, trlLive = {}, {}
 \t\tlocal function visStep()
 \t\t\tif esp.on then
-\t\t\t\tlocal live = {}
+\t\t\t\tlocal live = espLive
+\t\t\t\ttable.clear(live)
 \t\t\t\tfor _, b in ipairs(ballList()) do
 \t\t\t\t\tlive[b] = true
 \t\t\t\t\tif not esp.items[b] then espAdd(b) end
@@ -194,7 +197,8 @@ UI = r'''
 \t\t\t\tend
 \t\t\tend
 \t\t\tif trl.on then
-\t\t\t\tlocal live = {}
+\t\t\t\tlocal live = trlLive
+\t\t\t\ttable.clear(live)
 \t\t\t\tfor _, b in ipairs(ballList()) do
 \t\t\t\t\tlive[b] = true
 \t\t\t\t\ttrailAdd(b)
@@ -998,6 +1002,10 @@ UI = r'''
 \t\t\tdefault = false,
 \t\t\tcallback = function(v) xsflg("perfectangler", v) end,
 \t\t}))
+\t\ttrack("aimCorner", aimCard:Checkbox("Bola no angulo do meu lado (auto, sem bolinha)", {
+\t\t\tdefault = false,
+\t\t\tcallback = function(v) xsflg("autocorner", v) end,
+\t\t}))
 
 \t\tlocal guideCard = tabAim:Card("Teleguiado", "Chute guiado: quando voce chuta (BodyVelocity com o seu nome, >= 45 studs/s), a bola voa ate o canto do gol escolhido", { side = "right" })
 \t\tlocal gdCtrl = track("guide", guideCard:Checkbox("Teleguiado", {
@@ -1643,7 +1651,7 @@ UI = r'''
 \t\t\tmd.g.dive, md.g.catch, md.g.legitdive = false, false, false
 \t\t\thcfg.HamboloEnabled, hcfg.AutoJump, hcfg.AutoDomain = false, false, false
 \t\t\thU = 0
-\t\t\txcfg.aim, xcfg.arrows, xcfg.perfectangler = false, false, false
+\t\t\txcfg.aim, xcfg.arrows, xcfg.perfectangler, xcfg.autocorner = false, false, false, false
 \t\t\txync()
 \t\t\tesp.on, trl.on = false, false
 \t\t\tvisSync()
@@ -1714,6 +1722,7 @@ UI = r'''
 \t\t\tdo local _, am = refs.aimMode:Get() if am then xcfg.aimmode = am end end
 \t\t\txcfg.aimpower = refs.aimPower:Get()
 \t\t\txcfg.arrows, xcfg.perfectangler = refs.aimArrows:Get(), refs.aimAngler:Get()
+\t\t\txcfg.autocorner = refs.aimCorner:Get() and true or false
 \t\t\tmd.p.on = refs.platform:Get()
 \t\t\tdo local _, pv = refs.platformPick:Get() if pv then md.p.v = pv end end
 \t\t\tmd.a.on, md.a.n = refs.avatar:Get(), refs.avatarName:Get()
@@ -1884,7 +1893,7 @@ def patch_engine(eng: str) -> str:
     if end <= start:
         raise SystemExit("ABORT: bloco de config do aim fora de ordem no tcs_engine.txt")
     block = [
-        "local xcfg, xflg, xync, xstep = { aim = false, aimpower = 2.5, aimmode = \"Legit\", arrows = false, perfectangler = false }, {}, nil, nil",
+        "local xcfg, xflg, xync, xstep = { aim = false, aimpower = 2.5, aimmode = \"Legit\", arrows = false, perfectangler = false, autocorner = false }, {}, nil, nil",
         "local function xscfg(k, v)",
         "\txcfg[k] = v",
         "end",
@@ -1901,7 +1910,7 @@ def load_sirocco() -> str:
     if lines[SIROCCO_FIRST - 1] != "local __siroccoCache":
         raise SystemExit("ABORT: linha 2 de script mps.txt nao e 'local __siroccoCache'")
     if lines[SIROCCO_LAST - 1] != "end" or lines[SIROCCO_LAST - 2] != "    return __siroccoCache":
-        raise SystemExit("ABORT: fim da lib Sirocco nao esta nas linhas 3144/3145")
+        raise SystemExit("ABORT: fim da lib Sirocco nao esta nas linhas 3150/3151")
     lib = "\n".join(lines[SIROCCO_FIRST - 1:SIROCCO_LAST])
     # tira o nome antigo que sobrou nos comentarios/avisos da camada de compatibilidade
     lib = lib.replace("(usados pelas groupboxes do Wyse)", "(usados pelas groupboxes)")

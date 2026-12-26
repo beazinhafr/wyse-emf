@@ -285,10 +285,16 @@ end
 
 local function ensureAnimLoop()
     if Anim.conn then return end
+    local list = {}
     Anim.conn = RunService.RenderStepped:Connect(function(dt)
-        local list = {}
-        for a in pairs(Anim.active) do list[#list + 1] = a end
-        for _, a in ipairs(list) do
+        local n = 0
+        for a in pairs(Anim.active) do
+            n = n + 1
+            list[n] = a
+        end
+        for i = 1, n do
+            local a = list[i]
+            list[i] = nil
             if Anim.active[a] then a:step(dt) end
         end
     end)
@@ -2567,7 +2573,7 @@ function Card:Viewport(o)
         cam.CFrame = CFrame.lookAt(eye, c)
     end
     win.conns[#win.conns + 1] = RunService.RenderStepped:Connect(function(dt)
-        if win.open and row.Visible then pcall(ctrl.Step, ctrl, dt) end
+        if win.open and row.Visible and ctrl.model then ctrl:Step(dt) end
     end)
     return ctrl
 end

@@ -21,6 +21,7 @@ local md = {
 }
 local cons, arm, lmb, bls = {}, {}, {}, {}
 local chr, hrp, hum, head, ico
+local hands = false
 local near, isb, sync
 local bag, tm, held, owner
 local press, start, keeper, jumping
@@ -70,21 +71,27 @@ do
 	end
 end
 do
-	local tmm, tml
+	local tmm, tml, tmt = nil, nil, 0
 	bag = function() return lp:FindFirstChildOfClass("Backpack") end
 	tm = function()
+		if tmm and tmm.Parent then return tml end
+		local now = os.clock()
+		if now < tmt then return tml end
+		tmt = now + 0.25
 		local bp = bag()
 		local m = bp and bp:FindFirstChild("ToolManagement")
 		if m ~= tmm then tmm, tml = m, m and require(m) end
 		return tml
 	end
-	held = function()
-		local ra = chr and chr:FindFirstChild("Right Arm")
-		return ra ~= nil and ra:FindFirstChild("handsOn") ~= nil
-	end
+	held = function() return hands end
+	local ocv, oct = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 	owner = function(b)
+		local now = os.clock()
+		if oct[b] and now - oct[b] < 0.1 then return ocv[b] end
 		local o = b:FindFirstChild("Owner")
-		return o and o.Value
+		local v = o and o.Value
+		ocv[b], oct[b] = v, now
+		return v
 	end
 	start = function()
 		local st = lp.PlayerGui:FindFirstChild("Start")
@@ -114,6 +121,7 @@ do
 	local tg, lb
 	local last, kick, snd, clm, lrx = 0, 0, 0, 0, 0
 	local lt, lr = 0, 0
+	local tchk, tuse = 0, false
 	local mb, mt = nil, 0
 	local function hk(on)
 		if on == (oi ~= nil) then return end
@@ -191,10 +199,16 @@ do
 		return best
 	end
 	-- BodyVelocity de chute de outro jogador (o jogo nomeia a BV com o nome de quem chutou)
+	local kcv, kct = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 	local function kickbv(b)
+		local now = os.clock()
+		if kct[b] and now - kct[b] < 0.05 then return kcv[b] end
+		local v
 		for _, c in b:GetChildren() do
-			if c:IsA("BodyVelocity") and c.Name ~= lp.Name and c.Velocity.Magnitude >= 20 then return c end
+			if c:IsA("BodyVelocity") and c.Name ~= lp.Name and c.Velocity.Magnitude >= 20 then v = c break end
 		end
+		kcv[b], kct[b] = v, now
+		return v
 	end
 	-- o ima trabalha no alcance de 3x o Reach Size, com piso de 30 studs
 	local function mlim(sz)
@@ -242,6 +256,7 @@ do
 		if rx then pcall(function() rx:FireServer(b, Vector3.new(15000000, 15000000, 15000000), want) end) end
 	end
 	-- um visualizador por modo: Reach (centrado no corpo) e Reach Ball (centrado na bola) podem aparecer juntos
+	local ppos = setmetatable({}, { __mode = "k" })
 	local function paint(p, m, at)
 		if not (p and at and m.vis and m.sz) or m.a >= 1 then
 			if p and p.Parent then p.Parent = nil end
@@ -255,7 +270,11 @@ do
 			local o = p:FindFirstChildOfClass("SelectionBox")
 			if o then o.Color3 = m.c end
 		end
-		p.CFrame = CFrame.new(at.Position)
+		local pos = at.Position
+		if ppos[p] ~= pos then
+			ppos[p] = pos
+			p.CFrame = CFrame.new(pos)
+		end
 		if not p.Parent then p.Parent = ws.CurrentCamera end
 	end
 	local function draw(b)
@@ -286,8 +305,13 @@ do
 			pcall(function() co:FireServer(tg, "Tackle") end)
 		end
 		local t = tm()
-		if not (t and t.GetUsing()) then return hk(false) end
-		if bag() ~= cb then crv(true) end
+		if not t then return hk(false) end
+		if now - tchk >= 0.05 then
+			tchk = now
+			tuse = t.GetUsing() and true or false
+			if tuse and bag() ~= cb then crv(true) end
+		end
+		if not tuse then return hk(false) end
 		hk(true)
 		if now - last < 0.03 or now - kick < 0.6 then return end
 		last = now
@@ -395,6 +419,14 @@ do
 		if not (alo and blo) then return end
 		local mid = (pa + pb) / 2
 		list, done = { mouth(alo, ahi, mid, skip), mouth(blo, bhi, mid, skip) }, true
+	end
+	function gl.both()
+		local now = os.clock()
+		if now - at > 2 then
+			at = now
+			if not done or cmap() ~= map then build() end
+		end
+		return list
 	end
 	function gl.own(pos)
 		local now = os.clock()
@@ -1714,7 +1746,7 @@ do
 		local n, _, _, px, py, pz = gk.path(b, now, floor, nil, 150)
 		local c = 1
 		pts[1] = b.Position
-		for i = 2, n, 2 do
+		for i = 2, n, 4 do
 			local p = Vector3.new(px[i], py[i], pz[i])
 			local w = ws:Raycast(pts[c], p - pts[c], rp)
 			c += 1
@@ -1778,13 +1810,18 @@ do
 		ws:BulkMoveTo(bulkp, bulkc, Enum.BulkMoveMode.FireCFrameChanged)
 		sig.size, sig.col, sig.n, sig.dirty = size, col, n, false
 	end
+	local ldr = 0
 	local function frame()
 		local b, now = near(), os.clock()
 		local v = b and b.AssemblyLinearVelocity
 		if not v or v.Magnitude < 3 or held() then return hide() end
-		if now - at >= 0.1 or (v - lv).Magnitude > 8 then at, lv, last = now, v, trace(b, now) end
+		-- em voo a velocidade muda todo frame; cada trace faz dezenas de raycasts, entao
+		-- o retrace espera 0.05 s e o desenho roda a ~30 Hz
+		if now - at >= 0.1 or (now - at >= 0.05 and (v - lv).Magnitude > 8) then at, lv, last = now, v, trace(b, now) end
 		local first = math.max(1, math.min(1 + math.floor((now - at) * 30), last - 1))
 		pts[first] = b.Position
+		if now - ldr < 0.03 then return end
+		ldr = now
 		draw(first, last)
 	end
 	function prd.sync()
@@ -1801,7 +1838,7 @@ do
 		end
 	end
 end
-local xcfg, xflg, xync, xstep = { aim = false, aimpower = 2.5, aimmode = "Legit", arrows = false, perfectangler = false }, {}, nil, nil
+local xcfg, xflg, xync, xstep = { aim = false, aimpower = 2.5, aimmode = "Legit", arrows = false, perfectangler = false, autocorner = false }, {}, nil, nil
 local xcfg_name, xsq = "wolfztcscfg.json", false
 if isfile and readfile then
 	local ok, d = pcall(function() return hs:JSONDecode(readfile(xcfg_name)) end)
@@ -1967,20 +2004,26 @@ if lp.Character then task.spawn(xbndC, lp.Character) end
 cons[#cons + 1] = lp.CharacterAdded:Connect(xbndC)
 local aim = {}
 do
-	local tgt, mk, bl, lbv, kat
+	local tgt, bl, lbv, kat
 	local rays = RaycastParams.new()
 	rays.FilterType, rays.RespectCanCollide = Enum.RaycastFilterType.Exclude, true
-	local function put(pos)
-		tgt = pos
-		local cam = ws.CurrentCamera
-		if not mk or not mk.Parent then
-			mk = Instance.new("Part")
-			mk.Shape, mk.Size, mk.Material = Enum.PartType.Ball, Vector3.one * 2, Enum.Material.Neon
-			mk.Color, mk.Transparency = Color3.fromRGB(160, 160, 160), 0.3
-			mk.Anchored, mk.CanCollide, mk.CanTouch, mk.CanQuery, mk.CastShadow = true, false, false, false, false
-			mk.Parent = cam
+	local function put(pos) tgt = pos end
+	-- canto do gol que eu ataco (o mais longe) no lado em que eu estou: o lado sai
+	-- do produto escalar da minha posicao com goal.r, a meia-largura de gl.both()
+	local function myCorner()
+		local s = hrp and gl.both()
+		if not (s and #s == 2) then return end
+		local p = hrp.Position
+		local g, far = s[1], -1
+		for _, q in ipairs(s) do
+			local d = (q.c - p).Magnitude
+			if d > far then far, g = d, q end
 		end
-		mk.Position = tgt + Vector3.new(0, 1, 0)
+		local inset = math.min(2.2, g.hw * 0.5)
+		local side = (p - g.c):Dot(g.r) >= 0 and 1 or -1
+		local c = g.c + g.r * (side * (g.hw - inset))
+		local y = g.floor + math.max(1, (g.top - g.floor) * 0.55)
+		return Vector3.new(c.X, y, c.Z)
 	end
 	function aim.save(sl)
 		local cam = ws.CurrentCamera
@@ -1999,9 +2042,9 @@ do
 	end
 	function aim.clear()
 		tgt, bl = nil, nil
-		if mk then mk:Destroy(); mk = nil end
 	end
 	function aim.step(now, b, dt)
+		if xcfg.autocorner then tgt = myCorner() end
 		if not tgt then return end
 		local bv = b and b:FindFirstChild(lp.Name)
 		if bv and bv ~= lbv and bv:IsA("BodyVelocity") and bv.Velocity.Magnitude >= 45 then lbv, bl, kat = bv, b, now end
@@ -2067,7 +2110,7 @@ local ang = {}
 do
 	local en, tote, act = false, { [Enum.KeyCode.R] = true, [Enum.KeyCode.T] = true }, {}
 	local aV, aB, vC, bV, nv, nb, cn = nil, nil, nil, nil, 0, 0
-	local function tgt() for k in tote do if act[k] then return 27 end end; return 13 end
+	local function tgt() return (act[Enum.KeyCode.R] or act[Enum.KeyCode.T]) and 27 or 13 end
 	local function sv(o, v) if o and o.Parent and o.Value ~= v then pcall(function() o.Value = v end) end end
 	local function bv(v)
 		if bV == v and vC then return end
@@ -2193,7 +2236,7 @@ do
 	local function bind(c)
 		c = c or lp.Character
 		if not c then return end
-		chr, hrp, hum, head = c, nil, nil, nil
+		chr, hrp, hum, head, hands = c, nil, nil, nil, false
 		table.clear(lmb)
 		for _, x in arm do x:Disconnect() end
 		table.clear(arm)
@@ -2209,8 +2252,9 @@ do
 		ava.bind()
 		local ra = c:FindFirstChild("Right Arm")
 		if not ra then return end
-		arm[1] = ra.ChildAdded:Connect(function(o) if o.Name == "handsOn" and (md.g.dive or md.g.legitdive or md.g.catch) then gk.settle() end end)
-		arm[2] = ra.ChildRemoved:Connect(function(o) if o.Name == "handsOn" then gk.free() end end)
+		hands = ra:FindFirstChild("handsOn") ~= nil
+		arm[1] = ra.ChildAdded:Connect(function(o) if o.Name == "handsOn" then hands = true; if md.g.dive or md.g.legitdive or md.g.catch then gk.settle() end end end)
+		arm[2] = ra.ChildRemoved:Connect(function(o) if o.Name == "handsOn" then hands = false; gk.free() end end)
 	end
 	if lp.Character then task.spawn(bind, lp.Character) end
 	cons[#cons + 1] = lp.CharacterAdded:Connect(bind)

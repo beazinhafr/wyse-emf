@@ -250,7 +250,11 @@ do
 		local s = m.sz * 2
 		if p.Size.X ~= s then p.Size = Vector3.one * s end
 		if p.Transparency ~= m.a then p.Transparency = m.a end
-		if p.Color ~= m.c then p.Color = m.c end
+		if p.Color ~= m.c then
+			p.Color = m.c
+			local o = p:FindFirstChildOfClass("SelectionBox")
+			if o then o.Color3 = m.c end
+		end
 		p.CFrame = CFrame.new(at.Position)
 		if not p.Parent then p.Parent = ws.CurrentCamera end
 	end
@@ -299,8 +303,15 @@ do
 	end
 	local function newOrb()
 		local p = Instance.new("Part")
-		p.Name, p.Shape, p.Material = rnd(), Enum.PartType.Ball, Enum.Material.ForceField
+		-- visualizador quadrado igual ao do EMF: caixa (Block) de vidro ForceField + contorno fino (SelectionBox)
+		p.Name, p.Shape, p.Material = rnd(), Enum.PartType.Block, Enum.Material.ForceField
 		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow, p.Massless = true, false, false, false, false, true
+		local o = Instance.new("SelectionBox")
+		o.Name = p.Name
+		o.Color3 = Color3.new(1, 1, 1)
+		o.LineThickness, o.SurfaceTransparency, o.Transparency = 0.025, 1, 0.15
+		o.Adornee = p
+		o.Parent = p
 		return p
 	end
 	function rch.sync()

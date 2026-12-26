@@ -49,30 +49,28 @@ Card.__index = Card
 -- tema (theme/config.h, colors.h, layout.h)
 --------------------------------------------------------------------------------
 local COL = {
-    accent = Color3.fromRGB(255, 255, 255),
-    panel  = Color3.fromRGB(0, 0, 0),
-    card   = Color3.fromRGB(0x0E, 0x0E, 0x0E),
-    header = Color3.fromRGB(0x18, 0x18, 0x18),
+    accent = Color3.fromRGB(0xF6, 0xC0, 0x6A),
+    panel  = Color3.fromRGB(0x16, 0x18, 0x1C),
     text   = Color3.fromRGB(255, 255, 255),
-    soft   = Color3.fromRGB(220, 220, 220),
-    muted  = Color3.fromRGB(180, 180, 180),
-    ink    = Color3.fromRGB(0, 0, 0),
+    soft   = Color3.fromRGB(0xC3, 0xC5, 0xC9),
+    muted  = Color3.fromRGB(0xA9, 0xAC, 0xB2),
+    ink    = Color3.fromRGB(0x1B, 0x1C, 0x20),
     danger = Color3.fromRGB(0xFF, 0x8A, 0x7A),
-    bubble = Color3.fromRGB(0x1A, 0x1A, 0x1A),
+    bubble = Color3.fromRGB(0x11, 0x11, 0x14),
     white  = Color3.new(1, 1, 1),
     black  = Color3.new(0, 0, 0),
 }
 
 -- alphas do original convertidos para Transparency do Roblox (1 - alpha)
 local TR = {
-    card      = 0.00, -- caixa solida (Card/Rail usam COL.card)
-    line      = 0.86, -- divisor branco 14%
-    edge      = 0.82, -- contorno branco 18%
-    fill      = 0.90, -- branco 10%
-    fillHot   = 0.80, -- branco 20%
-    track     = 0.82, -- branco 18%
-    switchOff = 0.78, -- branco 22%
-    ring      = 0.58, -- branco 42%
+    card      = 0.82, -- preto 18%
+    line      = 0.93, -- branco 7%
+    edge      = 0.89, -- branco 11%
+    fill      = 0.92, -- branco 8%
+    fillHot   = 0.87, -- branco 13%
+    track     = 0.86, -- branco 14%
+    switchOff = 0.82, -- branco 18%
+    ring      = 0.70, -- branco 30%
 }
 
 local L = {
@@ -109,8 +107,7 @@ local function new(class, props, parent)
 end
 
 local function corner(o, r)
-    -- tema quadrado: todo canto e reto (pill, knob, checkbox, cards, campos)
-    return new("UICorner", { CornerRadius = UDim.new(0, 0) }, o)
+    return new("UICorner", { CornerRadius = (r == "full") and UDim.new(1, 0) or UDim.new(0, r) }, o)
 end
 
 local function stroke(o, color, transparency, thickness)
@@ -573,11 +570,28 @@ end
 -- sombra em camadas (draw::shadow)
 --------------------------------------------------------------------------------
 local function newShadow(parent, w, h, radius, spread, offY, strength)
-    -- tema quadrado: sem sombra em camadas (flat)
+    local layers = 8
     local obj = { items = {}, x = 0, y = 0, w = w, h = h, offY = offY, spread = spread }
-    function obj:place(x, y, ww, hh) end
-    function obj:set(vis) end
-    function obj:destroy() end
+    for i = layers, 1, -1 do
+        local t = i / layers
+        local g = spread * t
+        local f = frame({ BackgroundColor3 = COL.black, ZIndex = 0, Name = "Shadow" }, parent)
+        corner(f, radius + g)
+        obj.items[#obj.items + 1] = { f = f, g = g, a = (1 - t) * (1 - t) * 0.16 * strength * 2.25 }
+    end
+    function obj:place(x, y, ww, hh)
+        self.x, self.y, self.w, self.h = x, y, ww, hh
+        for _, it in ipairs(self.items) do
+            it.f.Position = px(x - it.g, y - it.g + self.offY)
+            it.f.Size = px(ww + 2 * it.g, hh + 2 * it.g)
+        end
+    end
+    function obj:set(vis)
+        for _, it in ipairs(self.items) do it.f.BackgroundTransparency = 1 - it.a * vis end
+    end
+    function obj:destroy() for _, it in ipairs(self.items) do it.f:Destroy() end self.items = {} end
+    obj:place(0, 0, w, h)
+    obj:set(1)
     return obj
 end
 
@@ -598,7 +612,7 @@ function Sirocco.new(opts)
     self.accentFrom = opts.accentFrom or 4
     self.accent = opts.accent or COL.accent
     self.opacity = opts.opacity or 72
-    self.blur = opts.blur or 0
+    self.blur = opts.blur or 4
     self.menuKey = opts.menuKey or Enum.KeyCode.Insert
     self.open = true
     self.tabs = {}
@@ -737,8 +751,7 @@ end
 
 function Sirocco:_buildHeader()
     local body = self.body
-    local header = frame({ Name = "Header", Size = px(L.menuW, L.headerH), BackgroundColor3 = COL.header, BackgroundTransparency = 0, ZIndex = 2 }, body)
-    frame({ Name = "HeaderLine", Position = px(0, L.headerH - 1), Size = px(L.menuW, 1), BackgroundColor3 = COL.white, BackgroundTransparency = TR.line, ZIndex = 3 }, body)
+    local header = frame({ Name = "Header", Size = px(L.menuW, L.headerH), ZIndex = 2 }, body)
     self.header = header
 
     -- arrastar a janela pelo header
@@ -929,9 +942,8 @@ end
 --------------------------------------------------------------------------------
 function Sirocco:_buildRail()
     local railH = L.menuH - L.headerH - L.margin
-    local rail = frame({ Name = "Rail", Position = px(L.margin, L.headerH), Size = px(L.railW, railH), BackgroundColor3 = COL.card, BackgroundTransparency = 0, ZIndex = 2 }, self.body)
+    local rail = frame({ Name = "Rail", Position = px(L.margin, L.headerH), Size = px(L.railW, railH), BackgroundColor3 = COL.black, BackgroundTransparency = TR.card, ZIndex = 2 }, self.body)
     corner(rail, L.cardR)
-    stroke(rail, COL.white, TR.edge, 1)
     self.rail = rail
     self.railInner = frame({ Name = "Inner", Position = px(L.railPad, L.railPad), Size = px(L.railW - L.railPad * 2, railH - L.railPad * 2), ZIndex = 2 }, rail)
     local innerW = L.railW - L.railPad * 2
@@ -1225,8 +1237,8 @@ local function newPopup(win, owner, pos, size, above, lift, radius)
     local scale = new("UIScale", { Scale = 0.92 }, root)
     local shadow = newShadow(root, size.X, size.Y, radius, 22, 10, 0.7)
     local glass = new("CanvasGroup", {
-        Name = "Glass", Size = UDim2.fromScale(1, 1), BackgroundColor3 = mixColor(COL.card, COL.white, lift or 0.05),
-        BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 2, GroupTransparency = 1,
+        Name = "Glass", Size = UDim2.fromScale(1, 1), BackgroundColor3 = mixColor(COL.panel, COL.white, lift or 0.05),
+        BackgroundTransparency = 0.02, BorderSizePixel = 0, ZIndex = 2, GroupTransparency = 1,
     }, root)
     corner(glass, radius)
     local edge = frame({ Size = UDim2.fromScale(1, 1), ZIndex = 3 }, root)
@@ -1784,10 +1796,9 @@ function Tab:Card(title, description, o)
 
     card.frame = frame({
         Name = title, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundColor3 = COL.card, BackgroundTransparency = 0, LayoutOrder = #self.cards,
+        BackgroundColor3 = COL.black, BackgroundTransparency = TR.card, LayoutOrder = #self.cards,
     }, column)
     corner(card.frame, L.cardR)
-    stroke(card.frame, COL.white, TR.edge, 1)
     listLayout(card.frame, 0)
 
     -- cabecalho
@@ -2233,7 +2244,6 @@ function Card:_fieldRow(label)
         BackgroundColor3 = COL.white, BackgroundTransparency = TR.fill,
     }, row)
     corner(field, L.fieldR)
-    stroke(field, COL.white, TR.edge, 1)
     local f = { row = row, field = field, hoverTarget = 0, open = false }
     f.hoverF = Follower.new(0, 16, function(v) field.BackgroundTransparency = lerp(TR.fill, TR.fillHot, v) end)
     field.MouseEnter:Connect(function() f.hovering = true f.hoverF:to(1) end)
@@ -2372,7 +2382,6 @@ function Card:Segment(label, o)
     textLabel(row, { Text = label, Position = px(0, 0), Size = UDim2.new(1, 0, 0, L.segLabelH), Name = "Label" })
     local box = frame({ Name = "Box", Position = px(0, L.segLabelH), Size = UDim2.new(1, 0, 0, L.fieldH), BackgroundColor3 = COL.white, BackgroundTransparency = TR.fill }, row)
     corner(box, L.fieldR)
-    stroke(box, COL.white, TR.edge, 1)
     local inner = frame({ Name = "Inner", Position = px(3, 3), Size = UDim2.new(1, -6, 1, -6) }, box)
 
     local texts, hov = {}, {}
@@ -2424,7 +2433,6 @@ function Card:Button(label, callback)
         Size = UDim2.new(1, 0, 0, L.fieldH), BackgroundColor3 = COL.white, BackgroundTransparency = TR.fill,
     }, row)
     corner(btn, L.fieldR)
-    stroke(btn, COL.white, TR.edge, 1)
     textLabel(btn, { Text = label, Kind = "strong", XAlign = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Name = "Text" })
     local scale = new("UIScale", { Scale = 1 }, btn)
     local hover = Follower.new(0, 16, function(v) btn.BackgroundTransparency = lerp(TR.fill, TR.fillHot, v) end)
@@ -2461,7 +2469,6 @@ function Card:Input(label, o)
     textLabel(row, { Text = label, Position = px(0, 0), Size = UDim2.new(1, 0, 0, L.segLabelH), Name = "Label" })
     local box = frame({ Name = "Box", Position = px(0, L.segLabelH), Size = UDim2.new(1, 0, 0, L.fieldH), BackgroundColor3 = COL.white, BackgroundTransparency = TR.fill }, row)
     corner(box, L.fieldR)
-    stroke(box, COL.white, TR.edge, 1)
     local tb = new("TextBox", {
         Name = "Input", BackgroundTransparency = 1, BorderSizePixel = 0, Position = px(L.fieldPad, 0), Size = UDim2.new(1, -L.fieldPad * 2, 1, 0),
         Text = ctrl.value, PlaceholderText = o.placeholder or "", PlaceholderColor3 = COL.muted, TextColor3 = COL.text,
@@ -2581,14 +2588,14 @@ end
 --------------------------------------------------------------------------------
 function Sirocco:_buildSettings()
     local tab = self.settingsTab
-    local menu = tab:Card("Menu", "Tecla que abre e fecha o menu (RightShift tambem fecha)", { side = "left" })
+    local menu = tab:Card("Menu", "Section description", { side = "left" })
     local key = menu:Keybind("Menu key", { default = self.menuKey, stateless = true, flag = "sirocco:menu_key" })
     key.onBind = function(k) self.menuKey = k end
 
-    local look = tab:Card("Look", "Cor de destaque e opacidade do painel (100% = solido)", { side = "right" })
+    local look = tab:Card("Look", "Section description", { side = "right" })
     look:Color("Accent color", { default = self.accent, opacity = false, flag = "sirocco:accent", callback = function(c) self:SetAccent(c) end })
-    look:Slider("Opacity", { min = 40, max = 100, default = self.opacity, format = "%.0f%%", flag = "sirocco:opacity", callback = function(v) self:SetOpacity(v) end })
-    look:Slider("Blur", { min = 0, max = 5, default = self.blur, format = "%.0f", flag = "sirocco:blur", callback = function(v) self:SetBlur(v) end })
+    look:Slider("Glass opacity", { min = 40, max = 100, default = self.opacity, format = "%.0f%%", flag = "sirocco:opacity", callback = function(v) self:SetOpacity(v) end })
+    look:Slider("Blur", { min = 2, max = 5, default = self.blur, format = "%.0f", flag = "sirocco:blur", callback = function(v) self:SetBlur(v) end })
 end
 
 --------------------------------------------------------------------------------
@@ -2755,13 +2762,13 @@ function Sirocco:ConfigsTab()
     local emptyText = textLabel(tab.left, { Text = "No configs yet", Color = COL.muted, XAlign = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 120), Name = "Empty" })
 
     local function buildRow(name, index)
-        local row = frame({ Name = name, Size = UDim2.new(1, 0, 0, L.configRowH), BackgroundColor3 = COL.card, BackgroundTransparency = 0, LayoutOrder = index }, tab.left)
+        local row = frame({ Name = name, Size = UDim2.new(1, 0, 0, L.configRowH), BackgroundColor3 = COL.black, BackgroundTransparency = TR.card, LayoutOrder = index }, tab.left)
         corner(row, L.cardR)
         local rs = stroke(row, COL.white, TR.line, 1)
         local label = textLabel(row, { Text = name, Color = COL.soft, Position = px(16, 0), Size = UDim2.new(1, -140, 1, 0) })
         local onF = Follower.new(loaded == name and 1 or 0, 16, function(v)
-            row.BackgroundColor3 = mixColor(COL.card, COL.white, v)
-            row.BackgroundTransparency = lerp(0, 0.45, v)
+            row.BackgroundColor3 = mixColor(COL.black, COL.white, v)
+            row.BackgroundTransparency = lerp(TR.card, TR.fillHot, v)
             rs.Transparency = lerp(TR.line, TR.edge, v)
             label.TextColor3 = mixColor(COL.soft, COL.text, v)
         end)
@@ -3404,7 +3411,11 @@ do
 		local s = m.sz * 2
 		if p.Size.X ~= s then p.Size = Vector3.one * s end
 		if p.Transparency ~= m.a then p.Transparency = m.a end
-		if p.Color ~= m.c then p.Color = m.c end
+		if p.Color ~= m.c then
+			p.Color = m.c
+			local o = p:FindFirstChildOfClass("SelectionBox")
+			if o then o.Color3 = m.c end
+		end
 		p.CFrame = CFrame.new(at.Position)
 		if not p.Parent then p.Parent = ws.CurrentCamera end
 	end
@@ -3453,8 +3464,15 @@ do
 	end
 	local function newOrb()
 		local p = Instance.new("Part")
-		p.Name, p.Shape, p.Material = randTag(), Enum.PartType.Ball, Enum.Material.ForceField
+		-- visualizador quadrado igual ao do EMF: caixa (Block) de vidro ForceField + contorno fino (SelectionBox)
+		p.Name, p.Shape, p.Material = randTag(), Enum.PartType.Block, Enum.Material.ForceField
 		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow, p.Massless = true, false, false, false, false, true
+		local o = Instance.new("SelectionBox")
+		o.Name = p.Name
+		o.Color3 = Color3.new(1, 1, 1)
+		o.LineThickness, o.SurfaceTransparency, o.Transparency = 0.025, 1, 0.15
+		o.Adornee = p
+		o.Parent = p
 		return p
 	end
 	function reachMod.refresh()
@@ -5348,18 +5366,8 @@ end
 			accentFrom = 4,
 			menuKey = Enum.KeyCode.Insert,
 			interfaceName = "Settings",
-			opacity = 100,
-			blur = 0,
 		})
 		tcsNotify = function(msg) pcall(function() win:Notify(msg) end) end
-		-- RightShift tambem abre/fecha (quando a tecla do menu nao for RightShift)
-		win.conns[#win.conns + 1] = uis.InputBegan:Connect(function(input, gp)
-			if gp or input.UserInputType ~= Enum.UserInputType.Keyboard then return end
-			if input.KeyCode ~= Enum.KeyCode.RightShift then return end
-			if win.menuKey == Enum.KeyCode.RightShift or win.listening then return end
-			if uis:GetFocusedTextBox() then return end
-			win:SetOpen(not win.open)
-		end)
 
 		-- defaults iniciais lidos pelo motor (os valores nascem nos controles)
 		cfg.r.sz = cfg.r.sz or 10

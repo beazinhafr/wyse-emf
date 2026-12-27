@@ -4,7 +4,7 @@ Duas builds saem do menu **Wyse** (`build/script mps.txt`) e a do TCS e standalo
 
 - `dist/wyse_emf.lua` — build do **[EMF] Futsal** (`GameId 10774027564` / `PlaceId 121477099199072`): Wyse + aba **EMF Futsal** (chute teleguiado até o gol, tipo míssil). Sem o HUB CBM (403.121 bytes)
 - `dist/wyse_cbm.lua` — build do **[CBM] HUB** (`GameId 5449948450`): Wyse + HUB CBM + Char Skin/lista PRS. Sem a aba EMF (363.150 bytes)
-- `dist/wyse_tcs.lua` ? build do **TCS** (`GameId 4743794878` / `PlaceId 17028263624`): script **standalone** na UI nativa do **Sirocco** (sem Wyse base, sem aba) com o motor TCS: abas Bola (Reach, Reach Ball, Shield, Ball ESP, Ball Trail, Ball Predict), Auto (Auto Tackle, Auto Domain, Auto Leg, Auto Follow, Hambolo), GK, Silent Aim (Silent Aim Pass, Silent Aim, Teleguiado), Skin (Char Skin, Lista PRS) e Misc, mais Configs e Settings (350.437 bytes)
+- `dist/wyse_tcs.lua` ? build do **TCS** (`GameId 4743794878` / `PlaceId 17028263624`): script **standalone** na UI nativa do **Sirocco** (sem Wyse base, sem aba) com o motor TCS: abas Bola (Reach, Reach Ball, Shield, Ball ESP, Ball Trail, Ball Predict), Auto (Auto Tackle, Auto Domain, Auto Leg, Auto Follow, Hambolo), GK, Silent Aim (Silent Aim Pass, Silent Aim, Teleguiado), Skin (Char Skin, Lista PRS) e Misc, mais Configs e Settings (353.310 bytes)
 - `dist/emf_pitch_assist.lua` — assist EMF standalone (mesma lógica teleguiada, sem o Wyse; 24.001 bytes)
 - `loader.luau` — loader remoto (raw.githubusercontent → jsDelivr → build local do Workspace; escolhe o `dist/` pelo `GameId`/`PlaceId`; 9.229 bytes)
 
@@ -193,7 +193,7 @@ UI: `Sirocco.new({ name = "tcs", accentFrom = 4, menuKey = Enum.KeyCode.Insert, 
 
 | aba | card | opcoes | o que faz |
 |---|---|---|---|
-| Bola | Reach | Reach (+ keybind), Infinite Reach, Reach Size (0,5-100, padrao 10), Visualizer + Visualizer Color | hook em `__index` (Position) + `__namecall` (`GetPartBoundsInBox`) + `firetouchinterest` nos membros a cada 0,03 s; claim por `ChangeOwner(b, "Tackle")` (+ `ChangeValue`) quando a bola nao e sua, com throttle de 0,1 s. Bola do rival nao e mais puxada (ima/vector magnet removido na v1.2.23): a BV de outro jogador nao e tocada, nao ha `React` nem alcance de 3x. Chute proprio intacto. Reach e Ball Reach podem ficar ligados ao mesmo tempo: valem os dois limites juntos (corpo-bola <= Reach Size e membro-bola <= Ball Reach Size), cada um com o seu visualizador; Infinite Reach continua exclusivo com Reach (liga-lo desliga o Reach, mas nao o Ball Reach) |
+| Bola | Reach | Reach (+ keybind), Infinite Reach, Reach Size (0,5-100, padrao 10), Visualizer + Visualizer Color | hook em `__index` (Position) + `__namecall` (`GetPartBoundsInBox`) + `firetouchinterest` nos membros a cada 0,03 s; claim por `ChangeOwner(b, "Tackle")` (+ `ChangeValue`) quando a bola nao e sua, com throttle de 0,1 s. Bola chutada por outro jogador (`BodyVelocity` com nome diferente do seu e velocidade >= 20, ou em voo com posse rival): ima (vector magnet) adota a BV dele, forca `MaxForce = 1e7`, reescreve a `Velocity` rumo aos seus pes (25-95 studs/s), puxa `AssemblyLinearVelocity` quando a rede e sua e dispara `ChangeOwner`/`ChangeValue`/`React(b, 1.5e7, want)`, com throttle de 0,1 s; o alcance efetivo vira 3x o Reach Size (minimo 30) enquanto a bola esta quente. Nunca toca a BV com o seu nome (chute proprio fica intacto) e ignora `ReactDecline`/`DribbleDecline` no alvo (de volta na v1.2.24: sem ele o Reach parava na bola chutada). Reach e Ball Reach podem ficar ligados ao mesmo tempo: valem os dois limites juntos (corpo-bola <= Reach Size e membro-bola <= Ball Reach Size), cada um com o seu visualizador; Infinite Reach continua exclusivo com Reach (liga-lo desliga o Reach, mas nao o Ball Reach) |
 | Bola | Reach Ball | Ball Reach (+ keybind), Ball Reach Size (0,5-100, padrao 10), Visualizer + cor | mesmo hook com o alcance/visualizador na bola (distancia maxima membro-bola); pode ficar ligado junto com o Reach (os dois limites valem ao mesmo tempo) e desenha um segundo visualizador (`orb2`) na bola |
 | Bola | Shield | Shield (+ keybind), Shield Range (2-12, padrao 7) | mantem posse: 7x `ChangeOwner` + `ChangeValue` por `TPS` dentro do raio, a cada 0,02 s |
 | Bola | Ball ESP | Ball ESP, Fill Color (alfa = opacidade), Outline Color | `Highlight` (padrao branco 50% / contorno cinza 200) com `Adornee` = bola. O jogo destroi `Highlight` filho direto da bola, entao o Highlight mora numa pasta da camera (`ws.CurrentCamera`) com `Adornee` apontando para a bola |
@@ -344,6 +344,19 @@ Validado ao vivo no lobby (exec do `wyse_tcs.lua`, 0 `warn`):
 
 Nao validado: aparencia renderizada do contorno (so os atributos do `SelectionBox` foram lidos; sem screenshot).
 
+## Ima de volta e Predictor mais leve (v1.2.24 / v1.2.25)
+
+v1.2.24: sem o ima o Reach parava na bola chutada/em voo, entao o bloco `rch`/`reachMod` da v1.2.22 voltou inteiro (magnet, `kickbv` com cache de 0,05 s, `mlim` 3x, `mhot`, `mb`/`mt`, `React`/`ChangeOwner`/`ChangeValue` com throttle de 0,1 s), junto com todo o resto da v1.2.22 (canto automatico do Silent Aim, sem marker ball, otimizacao dos loops, Sirocco). A remocao da v1.2.23 fica so como historico.
+
+v1.2.25, no Predictor (`build/tcs_engine.txt`, modulo `prd`, vira `predictMod` no build):
+
+- `trace`: antes fazia um raycast a cada 4 passos da simulacao (~37 rays por trace, 10-20 traces/s). Agora faz um unico ray da bola ate o pouso previsto: caminho livre (quase sempre) = passos direto da simulacao, de 6 em 6, sem raycast; so quando o ray bate em algo o passe detalhado de 4 em 4 com ray por segmento roda, e para no primeiro obstaculo como antes.
+- O filtro do raycast deixou de ser tabela nova a cada trace: `filt[1]` e reaproveitada (4 posicoes reescritas), `Vector3.new(0, -60, 0)` fica em `down60`.
+- Retrace de 0,1 s / 0,05 s (velocidade mudando > 8) para 0,12 s / 0,06 s; desenho (BulkMoveTo dos triangulos) de 0,03 s para 0,04 s (~25 Hz). O rastro continua grudado na bola porque `pts[first] = b.Position` segue todo frame.
+- Igual: predicao (150 passos, piso, gravidade, bounce), piscada dos triangulos, hexagono no chao e o visualizador inteiro.
+
+Build: 353.310 bytes, sha256 `58a188f4e52dfa92` (4 copias).
+
 ## Ima (vector magnet) removido (v1.2.23)
 
 O alcance dos pes por ima atrapalhava (puxava a bola chutada pelo rival para voce e disparava `React`): saiu inteiro do motor.
@@ -472,11 +485,11 @@ Nunca commite token/credencial dentro dos scripts: o loader só precisa de um re
 |---|---|---|
 | `dist/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
 | `dist/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
-| `dist/wyse_tcs.lua` | 350437 | `5de55df92e0db26d` |
+| `dist/wyse_tcs.lua` | 353310 | `58a188f4e52dfa92` |
 | `dist/emf_pitch_assist.lua` | 24001 | `85ee710339d44505` |
 | `build/wyse_cbm.lua` | 363150 | `507505b11982fca7` |
 | `build/wyse_emf.lua` | 403121 | `b74f22d8c1c859a3` |
-| `build/wyse_tcs.lua` | 350437 | `5de55df92e0db26d` |
+| `build/wyse_tcs.lua` | 353310 | `58a188f4e52dfa92` |
 | `build/script mps.txt` | 344802 | `4e874efa8ecce92a` |
-| `build/tcs_engine.txt` | 76931 | `531543e54bc17e9e` |
+| `build/tcs_engine.txt` | 79693 | `d70b1d81f24e9ca6` |
 | `loader.luau` | 9229 | gerado por `build/make_loader.py` |

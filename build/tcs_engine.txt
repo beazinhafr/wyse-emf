@@ -1717,6 +1717,7 @@ local prd = {}
 do
 	local rp, tris, hex, pts = RaycastParams.new(), {}, {}, {}
 	local bulkp, bulkc, sig, rim = {}, {}, { n = -1 }, {}
+	local filt, down60 = { {} }, Vector3.new(0, -60, 0)
 	local at, last = 0, 1
 	local fold, con
 	local lv, spot, shown
@@ -1740,18 +1741,33 @@ do
 		for _, p in hex do p.Transparency = 1 end
 	end
 	local function trace(b, now)
-		rp.FilterDescendantsInstances = { fold, b, ws:FindFirstChild("WorkspaceCharacters"), chr }
-		local hit = ws:Raycast(b.Position, Vector3.new(0, -60, 0), rp)
-		local floor = (hit and hit.Position.Y or b.Position.Y - 1.25) + 1.25
+		local f = filt[1]
+		f[1], f[2], f[3], f[4] = fold, b, ws:FindFirstChild("WorkspaceCharacters"), chr
+		rp.FilterDescendantsInstances = f
+		local bp = b.Position
+		local hit = ws:Raycast(bp, down60, rp)
+		local floor = (hit and hit.Position.Y or bp.Y - 1.25) + 1.25
 		local n, _, _, px, py, pz = gk.path(b, now, floor, nil, 150)
 		local c = 1
-		pts[1] = b.Position
-		for i = 2, n, 4 do
+		pts[1] = bp
+		if n < 2 then return c end
+		-- um unico ray ate o pouso previsto: com o caminho livre (quase sempre), os passos
+		-- saem direto da simulacao sem raycast por segmento; so o caso bloqueado paga o detalhe
+		local land = Vector3.new(px[n], py[n], pz[n])
+		local step = ws:Raycast(bp, land - bp, rp) and 4 or 6
+		local ray = step == 4
+		for i = 2, n, step do
 			local p = Vector3.new(px[i], py[i], pz[i])
-			local w = ws:Raycast(pts[c], p - pts[c], rp)
-			c += 1
-			pts[c] = w and w.Normal.Y < 0.6 and w.Position or p
-			if pts[c] ~= p or py[i] <= floor + 0.05 and py[i - 1] > floor + 0.05 then break end
+			if ray then
+				local w = ws:Raycast(pts[c], p - pts[c], rp)
+				c += 1
+				pts[c] = w and w.Normal.Y < 0.6 and w.Position or p
+				if pts[c] ~= p then break end
+			else
+				c += 1
+				pts[c] = p
+			end
+			if py[i] <= floor + 0.05 and py[i - 1] > floor + 0.05 then break end
 		end
 		for i = c + 1, #pts do pts[i] = nil end
 		return c
@@ -1815,12 +1831,12 @@ do
 		local b, now = near(), os.clock()
 		local v = b and b.AssemblyLinearVelocity
 		if not v or v.Magnitude < 3 or held() then return hide() end
-		-- em voo a velocidade muda todo frame; cada trace faz dezenas de raycasts, entao
-		-- o retrace espera 0.05 s e o desenho roda a ~30 Hz
-		if now - at >= 0.1 or (now - at >= 0.05 and (v - lv).Magnitude > 8) then at, lv, last = now, v, trace(b, now) end
+		-- em voo a velocidade muda todo frame; o trace roda no maximo a ~8 Hz (17 Hz se a bola muda de direcao)
+		-- e o desenho a 25 Hz
+		if now - at >= 0.12 or (now - at >= 0.06 and (v - lv).Magnitude > 8) then at, lv, last = now, v, trace(b, now) end
 		local first = math.max(1, math.min(1 + math.floor((now - at) * 30), last - 1))
 		pts[first] = b.Position
-		if now - ldr < 0.03 then return end
+		if now - ldr < 0.04 then return end
 		ldr = now
 		draw(first, last)
 	end
